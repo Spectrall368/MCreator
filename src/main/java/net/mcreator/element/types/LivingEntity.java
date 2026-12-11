@@ -28,12 +28,10 @@ import net.mcreator.element.parts.*;
 import net.mcreator.element.parts.procedure.LogicProcedure;
 import net.mcreator.element.parts.procedure.NumberProcedure;
 import net.mcreator.element.parts.procedure.Procedure;
-import net.mcreator.element.types.interfaces.ICommonType;
-import net.mcreator.element.types.interfaces.IEntityWithModel;
-import net.mcreator.element.types.interfaces.IMCItemProvider;
-import net.mcreator.element.types.interfaces.ITabContainedElement;
+import net.mcreator.element.types.interfaces.*;
 import net.mcreator.generator.GeneratorFlavor;
 import net.mcreator.generator.blockly.BlocklyBlockCodeGenerator;
+import net.mcreator.generator.blockly.OutputBlockCodeGenerator;
 import net.mcreator.generator.blockly.ProceduralBlockCodeGenerator;
 import net.mcreator.generator.template.IAdditionalTemplateDataProvider;
 import net.mcreator.io.FileIO;
@@ -68,10 +66,22 @@ import java.util.stream.Collectors;
 @SuppressWarnings({ "unused", "NotNullFieldNotInitialized" }) public class LivingEntity extends GeneratableElement
 		implements IEntityWithModel, ITabContainedElement, ICommonType, IMCItemProvider {
 
+	private static final String XML_BASE = """
+			<xml xmlns="https://developers.google.com/blockly/xml">
+			<block type="aitasks_container" deletable="false" x="40" y="40"><next>
+			<block type="attack_on_collide"><field name="speed">1.2</field><field name="longmemory">FALSE</field><field name="condition">null,null</field><next>
+			<block type="wander"><field name="speed">1</field><field name="condition">null,null</field><next>
+			<block type="attack_action"><field name="callhelp">FALSE</field><field name="condition">null,null</field><next>
+			<block type="look_around"><field name="condition">null,null</field><next>
+			<block type="swim_in_water"><field name="condition">null,null</field></block></next>
+			</block></next></block></next></block></next></block></next></block></xml>""";
+
 	public String mobName;
 	public String mobLabel;
 
-	@Nonnull public String mobModelName;
+	@Nonnull
+	@LimitedOptions(value = { "Biped", "Chicken", "Cod", "Cow", "Creeper", "Ghast", "Ocelot", "Pig", "Piglin", "Salmon",
+			"Silverfish", "Slime", "Spider", "Villager", "Witch" }, allowCustom = true) public String mobModelName;
 	@TextureReference(TextureType.ENTITY) public String mobModelTexture;
 	public LogicProcedure transparentModelCondition;
 	public LogicProcedure isShakingCondition;
@@ -84,18 +94,20 @@ import java.util.stream.Collectors;
 
 	@ModElementReference @ResourceReference("animation") public List<AnimationEntry> animations;
 
-	public double modelWidth, modelHeight, modelShadowSize;
-	public double mountedYOffset;
+	@Numeric(init = 0.6, min = 0, max = 16, step = 0.1) public double modelWidth;
+	@Numeric(init = 1.8, min = 0, max = 16, step = 0.1) public double modelHeight;
+	@Numeric(init = 0.5, min = 0, max = 16, step = 0.1) public double modelShadowSize;
+	@Numeric(init = 0, min = -1024, max = 1024, step = 0.1) public double mountedYOffset;
 
 	public boolean hasSpawnEgg;
-	public Color spawnEggBaseColor;
-	public Color spawnEggDotColor;
-	@TextureReference(TextureType.ITEM) public TextureHolder spawnEggTexture;
+	@NonNullIf("hasSpawnEgg") public Color spawnEggBaseColor;
+	@NonNullIf("hasSpawnEgg") public Color spawnEggDotColor;
+	@Nullable @TextureReference(TextureType.ITEM) public TextureHolder spawnEggTexture;
 	@ModElementReference public List<TabEntry> creativeTabs;
 
 	public boolean isBoss;
-	public String bossBarColor;
-	public String bossBarType;
+	@LimitedOptions({ "PINK", "BLUE", "RED", "GREEN", "YELLOW", "PURPLE", "WHITE" }) public String bossBarColor;
+	@LimitedOptions({ "PROGRESS", "NOTCHED_6", "NOTCHED_10", "NOTCHED_12", "NOTCHED_20" }) public String bossBarType;
 
 	public MItemBlock equipmentMainHand;
 	public MItemBlock equipmentOffHand;
@@ -104,26 +116,26 @@ import java.util.stream.Collectors;
 	public MItemBlock equipmentLeggings;
 	public MItemBlock equipmentBoots;
 
-	public String mobBehaviourType;
-	public String mobCreatureType;
-	public int attackStrength;
-	public double attackKnockback;
-	public double knockbackResistance;
-	public double movementSpeed;
-	public double stepHeight;
-	public double armorBaseValue;
-	public int trackingRange;
-	public int followRange;
-	public int health;
-	public int xpAmount;
+	@LimitedOptions({ "Mob", "Creature", "Raider" }) public String mobBehaviourType;
+	@LimitedOptions({ "UNDEFINED", "UNDEAD", "ARTHROPOD", "ILLAGER", "WATER" }) public String mobCreatureType;
+	@Numeric(init = 3, min = 0, max = 10000, step = 1) public int attackStrength;
+	@Numeric(init = 0, min = 0, max = 1000, step = 0.1) public double attackKnockback;
+	@Numeric(init = 0, min = 0, max = 1000, step = 0.1) public double knockbackResistance;
+	@Numeric(init = 0.3, min = 0, max = 50, step = 0.1) public double movementSpeed;
+	@Numeric(init = 0.6, min = 0, max = 255, step = 0.1) public double stepHeight;
+	@Numeric(init = 0, min = 0, max = 100, step = 0.1) public double armorBaseValue;
+	@Numeric(init = 64, min = 0, max = 2048, step = 1) public int trackingRange;
+	@Numeric(init = 16, min = 0, max = 1024, step = 1) public int followRange;
+	@Numeric(init = 10, min = 0, max = 1024, step = 1) public int health;
+	@Numeric(init = 0, min = 0, max = 100000, step = 1) public int xpAmount;
 	public boolean waterMob;
 	public LogicProcedure breatheUnderwater;
 	public LogicProcedure pushedByFluids;
 	public boolean flyingMob;
 
-	@ModElementReference @Nullable public String guiBoundTo;
-	public int inventorySize;
-	public int inventoryStackSize;
+	@ModElementReference(acceptedTypes = { GUI.class }) @Nullable public String guiBoundTo;
+	@Numeric(init = 9, min = 0, max = 256, step = 1) public int inventorySize;
+	@Numeric(init = 99, min = 1, max = 1024, step = 1) public int inventoryStackSize;
 
 	public boolean disableCollisions;
 
@@ -166,33 +178,37 @@ import java.util.stream.Collectors;
 	public Procedure onInitialSpawn;
 
 	public boolean hasAI;
-	public String aiBase;
-	@BlocklyXML("aitasks") public String aixml;
+	@LimitedOptions({ "(none)", "Bat", "Blaze", "Chicken", "Cow", "Creeper", "Enderman", "Horse", "IronGolem",
+			"MagmaCube", "Ocelot", "Pig", "Skeleton", "Slime", "Spider", "Squid", "Villager", "Witch", "Wolf",
+			"Zombie" }) public String aiBase;
+	@BlocklyXML(name = "aitasks", defaultXML = LivingEntity.XML_BASE) public String aixml;
 
 	public boolean breedable;
 	public boolean tameable;
 	@ModElementReference public List<MItemBlock> breedTriggerItems;
 
 	public boolean ranged;
-	public MItemBlock rangedAttackItem;
-	@ModElementReference(defaultValues = "Default item") public String rangedItemType;
-	public int rangedAttackInterval;
-	public double rangedAttackRadius;
+	@NonNullIf("ranged") public MItemBlock rangedAttackItem;
+	@ModElementReference(defaultValues = "Default item", acceptedTypes = Projectile.class) public String rangedItemType;
+	@NonNullIf("ranged") @Numeric(init = 20, min = 0, max = 1024, step = 1) public int rangedAttackInterval;
+	@NonNullIf("ranged") @Numeric(init = 10, min = 0, max = 1024, step = 0.1) public double rangedAttackRadius;
 
 	public boolean spawnThisMob;
 	public boolean doesDespawnWhenIdle;
 	public Procedure spawningCondition;
-	public int spawningProbability;
-	public String mobSpawningType;
+	@NonNullIf("spawnThisMob") @Numeric(init = 20, min = 1, max = 1000, step = 1) public int spawningProbability;
+	@NonNullIf("spawnThisMob") public MobSpawnType mobSpawningType;
+	@NonNullIf("spawnThisMob") @Numeric(init = 4, min = 1, max = 128, step = 1, allowMinMaxEqual = true)
 	public int minNumberOfMobsPerGroup;
+	@NonNullIf("spawnThisMob") @Numeric(init = 4, min = 1, max = 128, step = 1, allowMinMaxEqual = true)
 	public int maxNumberOfMobsPerGroup;
 	@ModElementReference public List<BiomeEntry> restrictionBiomes;
 	public boolean spawnInDungeons;
 	public int[] raidSpawnsCount;
 
 	public boolean sensitiveToVibration;
-	public List<GameEventEntry> vibrationalEvents;
-	public NumberProcedure vibrationSensitivityRadius;
+	@NonNullIf("sensitiveToVibration") public List<GameEventEntry> vibrationalEvents;
+	@NonNullIf("sensitiveToVibration") public NumberProcedure vibrationSensitivityRadius;
 	public Procedure canReceiveVibrationCondition;
 	public Procedure onReceivedVibration;
 
@@ -225,6 +241,9 @@ import java.util.stream.Collectors;
 		this.animations = new ArrayList<>();
 
 		this.vibrationalEvents = new ArrayList<>();
+
+		this.breedTriggerItems = new ArrayList<>();
+		this.restrictionBiomes = new ArrayList<>();
 	}
 
 	@Override @Nullable public Model getEntityModel() {
@@ -274,7 +293,8 @@ import java.util.stream.Collectors;
 			BlocklyToJava blocklyToJava = new BlocklyToJava(this.getModElement().getWorkspace(), this.getModElement(),
 					BlocklyEditorType.AI_TASK, this.aixml, this.getModElement().getGenerator()
 					.getTemplateGeneratorFromName(BlocklyEditorType.AI_TASK.registryName()),
-					new ProceduralBlockCodeGenerator(blocklyBlockCodeGenerator));
+					new ProceduralBlockCodeGenerator(blocklyBlockCodeGenerator),
+					new OutputBlockCodeGenerator(blocklyBlockCodeGenerator));
 
 			List<?> unmodifiableAIBases = (List<?>) getModElement().getWorkspace().getGenerator()
 					.getGeneratorConfiguration().getDefinitionsProvider()
@@ -306,7 +326,7 @@ import java.util.stream.Collectors;
 	}
 
 	public Set<String> getVibrationalEvents() {
-		return vibrationalEvents.stream().map(e -> e.getMappedValue(1)).collect(Collectors.toSet());
+		return vibrationalEvents.stream().map(GameEventEntry::getUnmappedValue).collect(Collectors.toSet());
 	}
 
 	public static class ModelLayerEntry implements IWorkspaceDependent {

@@ -1,4 +1,6 @@
-This parameter will make the dimension have skylight in a similar way as overworld with daynight cycle.
+This parameter will make the dimension have skylight.
 
-Keep in mind that skylight does not propagate through blocks, so nether dimensions with skylight will
-still be dark and need Global light source enabled to not be dark.
+Skylight will depend on the time if dimension configuration supports timelines.
+
+Skylight presence is cached on newer versions, so re-creating the world may be needed
+to see the effects.

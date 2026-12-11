@@ -19,9 +19,12 @@
 package net.mcreator.ui.modgui;
 
 import net.mcreator.blockly.BlocklyCompileNote;
+import net.mcreator.blockly.InternalBlocksLoader;
 import net.mcreator.blockly.data.*;
 import net.mcreator.blockly.java.BlocklyToProcedure;
 import net.mcreator.element.ModElementType;
+import net.mcreator.element.types.Procedure;
+import net.mcreator.element.util.AnnotationUtils;
 import net.mcreator.generator.blockly.BlocklyBlockCodeGenerator;
 import net.mcreator.generator.blockly.OutputBlockCodeGenerator;
 import net.mcreator.generator.blockly.ProceduralBlockCodeGenerator;
@@ -64,7 +67,7 @@ import java.util.*;
 import java.util.List;
 
 public class ProcedureGUI extends ModElementGUI<net.mcreator.element.types.Procedure>
-		implements IBlocklyPanelHolder, ISearchable {
+		implements IBlocklyPanelHolder, ISearchable, IBlocklyPanelHolder.IBlocklyPanelVariablesHolder {
 
 	private static final Logger LOG = LogManager.getLogger(ProcedureGUI.class);
 
@@ -74,7 +77,7 @@ public class ProcedureGUI extends ModElementGUI<net.mcreator.element.types.Proce
 
 	private BlocklyPanel blocklyPanel;
 
-	public final DefaultListModel<VariableElement> localVars = new DefaultListModel<>();
+	private final DefaultListModel<VariableElement> localVars = new DefaultListModel<>();
 	private final JList<VariableElement> localVarsList = new JList<>(localVars);
 
 	private boolean hasDependencyErrors = false;
@@ -422,7 +425,7 @@ public class ProcedureGUI extends ModElementGUI<net.mcreator.element.types.Proce
 		remvar.setBorder(BorderFactory.createEmptyBorder(1, 1, 0, 1));
 		bar.add(remvar);
 
-		addvar.addActionListener(e -> {
+		addvar.addActionListener(_ -> {
 			VariableElement element = NewVariableDialog.showNewVariableDialog(mcreator, false,
 					new OptionPaneValidator() {
 						@Override public ValidationResult validate(JComponent component) {
@@ -444,21 +447,27 @@ public class ProcedureGUI extends ModElementGUI<net.mcreator.element.types.Proce
 						}
 					}, VariableTypeLoader.INSTANCE.getLocalVariableTypes(mcreator.getGeneratorConfiguration()));
 			if (element != null) {
-				blocklyPanel.addLocalVariable(element.getName(), element.getType().getBlocklyVariableType());
-				localVars.addElement(element);
+				new Thread(() -> {
+					blocklyPanel.addLocalVariable(element.getName(), element.getType().getBlocklyVariableType());
+					SwingUtilities.invokeLater(() -> localVars.addElement(element));
+				}, "Procedure-Add-Local-Variable").start();
 			}
 		});
 
-		remvar.addActionListener(e -> {
+		remvar.addActionListener(_ -> {
 			List<VariableElement> elements = localVarsList.getSelectedValuesList();
 			if (!elements.isEmpty()) {
 				int n = JOptionPane.showConfirmDialog(mcreator, L10N.t("elementgui.procedure.confirm_delete_var_msg"),
 						L10N.t("common.confirmation"), JOptionPane.YES_NO_OPTION, JOptionPane.QUESTION_MESSAGE);
 				if (n == JOptionPane.YES_OPTION) {
-					for (var element : elements) {
-						blocklyPanel.removeLocalVariable(element.getName());
-						localVars.removeElement(element);
-					}
+					new Thread(() -> {
+						for (var element : elements)
+							blocklyPanel.removeLocalVariable(element.getName());
+						SwingUtilities.invokeLater(() -> {
+							for (var element : elements)
+								localVars.removeElement(element);
+						});
+					}, "Procedure-Remove-Local-Variable").start();
 				}
 			}
 		});
@@ -586,6 +595,8 @@ public class ProcedureGUI extends ModElementGUI<net.mcreator.element.types.Proce
 
 		blocklyPanel = new BlocklyPanel(mcreator, BlocklyEditorType.PROCEDURE);
 		blocklyPanel.addTaskToRunAfterLoaded(() -> {
+			InternalBlocksLoader.loadBlocksAndCategoriesInPanel(blocklyPanel);
+			DynamicBlockLoader.loadBlocksAndCategoriesInPanel(blocklyPanel);
 			BlocklyLoader.INSTANCE.getBlockLoader(BlocklyEditorType.PROCEDURE)
 					.loadBlocksAndCategoriesInPanel(blocklyPanel, ToolboxType.PROCEDURE);
 
@@ -595,13 +606,13 @@ public class ProcedureGUI extends ModElementGUI<net.mcreator.element.types.Proce
 				blocklyPanel.addGlobalVariable(variable.getName(), variable.getType().getBlocklyVariableType());
 			}
 			blocklyPanel.addChangeListener(
-					changeEvent -> new Thread(() -> regenerateBlockAssemblies(true), "ProcedureRegenerate").start());
+					_ -> new Thread(() -> regenerateBlockAssemblies(true), "ProcedureRegenerate").start());
 		});
 		if (!isEditingMode()) {
-			blocklyPanel.setInitialXML(net.mcreator.element.types.Procedure.XML_BASE);
+			blocklyPanel.setInitialXML(AnnotationUtils.getBlocklyXMLDefaultValue(Procedure.class, "procedurexml"));
 		}
 
-		skipDependencyNullCheck.addActionListener(e -> regenerateBlockAssemblies(false));
+		skipDependencyNullCheck.addActionListener(_ -> regenerateBlockAssemblies(false));
 
 		pane5.add("Center", blocklyPanel);
 
@@ -691,6 +702,10 @@ public class ProcedureGUI extends ModElementGUI<net.mcreator.element.types.Proce
 
 		if (searchTerm != null)
 			blocklyEditorToolbar.getSearchField().setText(searchTerm);
+	}
+
+	@Override public DefaultListModel<VariableElement> getLocalVariablesListModel() {
+		return localVars;
 	}
 
 }

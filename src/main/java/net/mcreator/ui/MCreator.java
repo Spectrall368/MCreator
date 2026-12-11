@@ -19,6 +19,7 @@
 package net.mcreator.ui;
 
 import net.mcreator.Launcher;
+import net.mcreator.generator.Generator;
 import net.mcreator.generator.GeneratorFlavor;
 import net.mcreator.generator.setup.WorkspaceGeneratorSetup;
 import net.mcreator.plugin.MCREvent;
@@ -29,21 +30,23 @@ import net.mcreator.ui.action.impl.workspace.RegenerateCodeAction;
 import net.mcreator.ui.browser.WorkspaceFileBrowser;
 import net.mcreator.ui.component.CollapsibleDockPanel;
 import net.mcreator.ui.component.JEmptyBox;
-import net.mcreator.ui.component.TransparentToolBar;
 import net.mcreator.ui.component.util.PanelUtils;
 import net.mcreator.ui.dialogs.workspace.WorkspaceGeneratorSetupDialog;
 import net.mcreator.ui.gradle.GradleConsole;
 import net.mcreator.ui.init.L10N;
 import net.mcreator.ui.init.UIRES;
-import net.mcreator.ui.laf.themes.Theme;
 import net.mcreator.ui.search.GlobalSearchListener;
 import net.mcreator.ui.variants.modmaker.ModMaker;
 import net.mcreator.ui.variants.resourcepackmaker.ResourcePackMaker;
 import net.mcreator.ui.workspace.AbstractMainWorkspacePanel;
+import net.mcreator.ui.workspace.localhistory.LocalHistoryPanel;
+import net.mcreator.ui.workspace.selector.RecentWorkspaceEntry;
+import net.mcreator.util.GSONClone;
 import net.mcreator.util.MCreatorVersionNumber;
 import net.mcreator.workspace.ShareableZIPManager;
 import net.mcreator.workspace.Workspace;
 import net.mcreator.workspace.elements.ModElement;
+import net.mcreator.workspace.settings.WorkspaceSettings;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
@@ -63,6 +66,7 @@ public abstract class MCreator extends MCreatorFrame {
 
 	public static final String DOCK_CONSOLE = "console";
 	public static final String DOCK_PROJECT_BROWSER = "project_browser";
+	public static final String DOCK_LOCAL_HISTORY = "local_history";
 
 	private final GradleConsole gradleConsole;
 
@@ -78,6 +82,7 @@ public abstract class MCreator extends MCreatorFrame {
 	public final MCreatorTabs.Tab workspaceTab;
 
 	private final CollapsibleDockPanel leftDockRegion;
+	private final CollapsibleDockPanel rightDockRegion;
 	private final CollapsibleDockPanel bottomDockRegion;
 
 	public static MCreator create(@Nullable MCreatorApplication application, @Nonnull Workspace workspace) {
@@ -117,7 +122,7 @@ public abstract class MCreator extends MCreatorFrame {
 				"Workspace", false);
 		mcreatorTabs.addTab(workspaceTab);
 
-		mcreatorTabs.addTabShownListener(tab -> {
+		mcreatorTabs.addTabShownListener(_ -> {
 			reloadWorkspaceTabContents();
 			menuBar.refreshMenuBar();
 			setTitle(WindowTitleHelper.getWindowTitle(this));
@@ -129,23 +134,25 @@ public abstract class MCreator extends MCreatorFrame {
 				L10N.t("workspace.statusbar.autosave_message", new SimpleDateFormat("HH:mm").format(new Date()))));
 
 		leftDockRegion = new CollapsibleDockPanel(CollapsibleDockPanel.DockPosition.LEFT, mcreatorTabs);
-		bottomDockRegion = new CollapsibleDockPanel(CollapsibleDockPanel.DockPosition.DOWN, leftDockRegion);
+		rightDockRegion = new CollapsibleDockPanel(CollapsibleDockPanel.DockPosition.RIGHT, leftDockRegion);
+		bottomDockRegion = new CollapsibleDockPanel(CollapsibleDockPanel.DockPosition.DOWN, rightDockRegion);
 
 		leftDockRegion.addDock(DOCK_PROJECT_BROWSER, 280, L10N.t("dock.project_browser"), UIRES.get("16px.dock_folder"),
 				workspaceFileBrowser);
 
+		if (workspace.getHistoryManager().isAvailable()) {
+			leftDockRegion.addDock(DOCK_LOCAL_HISTORY, 280, createLocalHistoryButton(), new LocalHistoryPanel(this));
+		}
+
 		bottomDockRegion.addDock(DOCK_CONSOLE, 300, createConsoleButton(), gradleConsole);
 
-		JToolBar outerStrip = hasBackgroundImage() ? new TransparentToolBar() : new JToolBar();
-		outerStrip.setOrientation(JToolBar.VERTICAL);
-		outerStrip.setFloatable(false);
-		outerStrip.setBorder(
-				BorderFactory.createMatteBorder(0, 0, 0, 1, Theme.current().getSecondAltBackgroundColor()));
-		outerStrip.add(leftDockRegion.getDockStrip());
-		outerStrip.add(Box.createVerticalGlue());
-		outerStrip.add(bottomDockRegion.getDockStrip());
+		JToolBar dockStripLeft = CollapsibleDockPanel.createStaticTwoRegionsStrip(this, leftDockRegion,
+				bottomDockRegion);
 
-		setMainContent(PanelUtils.westAndCenterElement(outerStrip, bottomDockRegion, 0, 0));
+		JToolBar dockStripRight = CollapsibleDockPanel.createDynamicDockStrip(this, rightDockRegion);
+
+		setMainContent(PanelUtils.westAndCenterElement(dockStripLeft,
+				PanelUtils.centerAndEastElement(bottomDockRegion, dockStripRight, 0, 0), 0, 0));
 
 		add("North", toolBar);
 
@@ -155,6 +162,7 @@ public abstract class MCreator extends MCreatorFrame {
 
 				// Apply dock state after the window is shown
 				CollapsibleDockPanel.State.apply(workspace.getWorkspaceUserSettings().leftDockState, leftDockRegion);
+				CollapsibleDockPanel.State.apply(workspace.getWorkspaceUserSettings().rightDockState, rightDockRegion);
 				CollapsibleDockPanel.State.apply(workspace.getWorkspaceUserSettings().bottomDockState,
 						bottomDockRegion);
 
@@ -199,6 +207,30 @@ public abstract class MCreator extends MCreatorFrame {
 		return consoleButton;
 	}
 
+	@Nonnull private JToggleButton createLocalHistoryButton() {
+		JToggleButton localHistoryButton = new JToggleButton(UIRES.get("16px.dock_history")) {
+
+			@Override protected void paintComponent(Graphics g) {
+				super.paintComponent(g);
+
+				Color dotColor = null;
+				if (workspace.getHistoryManager().isBusy()) {
+					dotColor = new Color(0x739df0);
+				}
+
+				if (dotColor != null) {
+					Graphics2D g2 = (Graphics2D) g;
+					g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+
+					g.setColor(dotColor);
+					g.fillOval(getWidth() - 11, 5, 7, 7);
+				}
+			}
+		};
+		localHistoryButton.setToolTipText(L10N.t("dock.local_history"));
+		return localHistoryButton;
+	}
+
 	protected abstract MainMenuBar createMenuBar();
 
 	protected abstract MainToolBar createToolBar();
@@ -226,7 +258,7 @@ public abstract class MCreator extends MCreatorFrame {
 				&& PreferencesManager.PREFERENCES.backups.backupOnVersionSwitch.get()) {
 			ShareableZIPManager.exportZIP(L10N.t("dialog.workspace.export_backup"),
 					new File(workspace.getFolderManager().getWorkspaceCacheDir(),
-							"FullBackup" + workspace.getMCreatorVersion() + ".zip"), this, true);
+							"fullBackups/FullBackup" + workspace.getMCreatorVersion() + ".zip"), this, true);
 		}
 
 		// if we need to set up the workspace, we do so
@@ -296,11 +328,17 @@ public abstract class MCreator extends MCreatorFrame {
 		}
 
 		if (safetoexit) {
+			if (workspace.getHistoryManager().isBusy()) {
+				JOptionPane.showMessageDialog(this, L10N.t("action.workspace.close_while_history_busy_message"),
+						L10N.t("action.workspace.close_while_history_busy_title"), JOptionPane.WARNING_MESSAGE);
+			}
+
 			LOG.info("Closing MCreator window ...");
 			PreferencesManager.PREFERENCES.hidden.fullScreen.set(getExtendedState() == MAXIMIZED_BOTH);
 
 			workspace.getWorkspaceUserSettings().bottomDockState = CollapsibleDockPanel.State.get(bottomDockRegion);
 			workspace.getWorkspaceUserSettings().leftDockState = CollapsibleDockPanel.State.get(leftDockRegion);
+			workspace.getWorkspaceUserSettings().rightDockState = CollapsibleDockPanel.State.get(rightDockRegion);
 
 			mcreatorTabs.getTabs().forEach(tab -> {
 				if (tab.getTabClosedListener() != null)
@@ -349,6 +387,43 @@ public abstract class MCreator extends MCreatorFrame {
 		}
 	}
 
+	/**
+	 * Reloads the workspace from the file system.
+	 */
+	public void reloadWorkspaceFromFileSystem() {
+		this.getTabs().closeAllTabs(true);
+		this.getTabs().showTabNoNotify(workspaceTab);
+
+		// load settings before reading from file system to check if generator was switched, and to perform necessary actions after reload
+		WorkspaceSettings preResetSettings = GSONClone.clone(workspace.getWorkspaceSettings(), WorkspaceSettings.class);
+
+		// read new workspace setup from file system
+		workspace.reloadFromFileSystem();
+
+		// if version changed, switch the generator
+		String currentGenerator = workspace.getWorkspaceSettings().getCurrentGenerator();
+		if (!currentGenerator.equals(preResetSettings.getCurrentGenerator())) {
+			LOG.debug("Switching local workspace generator to {}", currentGenerator);
+			WorkspaceGeneratorSetup.cleanupGeneratorForSwitchTo(workspace,
+					Generator.GENERATOR_CACHE.get(currentGenerator));
+			workspace.switchGenerator(currentGenerator);
+			WorkspaceGeneratorSetupDialog.runSetup(this, false);
+			this.workspaceGeneratorSwitched();
+		}
+		// No need to do refactor WorkspaceSettingsChange as if the whole workspace changed on the file system due to e.g. VCS-like system
+		// We expect the files are already in the correct state and thus only Gradle needs to setup for the changed generator
+
+		this.getWorkspacePanel().reloadWorkspaceTab();
+
+		// update recent workspace list in case workspace file name changed
+		this.getApplication().getWorkspaceSelector().addOrUpdateRecentWorkspace(
+				new RecentWorkspaceEntry(this.getWorkspace(), this.getWorkspace().getFileManager().getWorkspaceFile(),
+						Launcher.version.getFullString()));
+
+		// update title if needed
+		setTitle(WindowTitleHelper.getWindowTitle(this));
+	}
+
 	public void showConsole() {
 		bottomDockRegion.setDockVisibility(DOCK_CONSOLE, true);
 	}
@@ -379,6 +454,10 @@ public abstract class MCreator extends MCreatorFrame {
 
 	public CollapsibleDockPanel getLeftDockRegion() {
 		return leftDockRegion;
+	}
+
+	public CollapsibleDockPanel getRightDockRegion() {
+		return rightDockRegion;
 	}
 
 	public CollapsibleDockPanel getBottomDockRegion() {

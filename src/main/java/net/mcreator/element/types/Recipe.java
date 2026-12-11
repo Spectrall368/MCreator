@@ -20,6 +20,9 @@ package net.mcreator.element.types;
 
 import net.mcreator.element.NamespacedGeneratableElement;
 import net.mcreator.element.parts.MItemBlock;
+import net.mcreator.element.types.interfaces.LimitedOptions;
+import net.mcreator.element.types.interfaces.NonNullIf;
+import net.mcreator.element.types.interfaces.Numeric;
 import net.mcreator.minecraft.MinecraftImageGenerator;
 import net.mcreator.minecraft.RegistryNameFixer;
 import net.mcreator.workspace.elements.ModElement;
@@ -31,53 +34,54 @@ import java.util.*;
 
 @SuppressWarnings({ "unused", "NotNullFieldNotInitialized" }) public class Recipe extends NamespacedGeneratableElement {
 
-	@Nonnull public String recipeType;
+	@LimitedOptions({ "Crafting", "Smelting", "Brewing", "Blasting", "Smoking", "Stone cutting", "Campfire cooking",
+			"Smithing" }) @Nonnull public String recipeType;
 
-	public int recipeRetstackSize;
+	@Numeric(init = 1, min = 1, max = 99, step = 1, optional = true) public int recipeRetstackSize;
 	public String group;
 	@ModElementReference public List<MItemBlock> unlockingItems;
 
 	// Cooking recipes common fields
-	public String cookingBookCategory;
-	public double xpReward;
-	public int cookingTime;
+	@LimitedOptions({ "MISC", "FOOD", "BLOCKS" }) public String cookingBookCategory;
+	@Numeric(init = 1.0, min = 0, max = 256, step = 0.1) public double xpReward;
+	@Numeric(init = 200, min = 0, max = 1000000, step = 1) public int cookingTime;
 
 	// Crafting recipe
-	public String craftingBookCategory;
+	@LimitedOptions({ "MISC", "BUILDING", "REDSTONE", "EQUIPMENT" }) public String craftingBookCategory;
 	public boolean recipeShapeless;
-	@ModElementReference public MItemBlock[] recipeSlots;
-	public MItemBlock recipeReturnStack;
+	@NonNullIf("recipeType %= Crafting") @ModElementReference public MItemBlock[] recipeSlots;
+	@NonNullIf("recipeType %= Crafting") public MItemBlock recipeReturnStack;
 
 	// Smelting recipe
-	public MItemBlock smeltingInputStack;
-	public MItemBlock smeltingReturnStack;
+	@NonNullIf("recipeType %= Smelting") public MItemBlock smeltingInputStack;
+	@NonNullIf("recipeType %= Smelting") public MItemBlock smeltingReturnStack;
 
 	// Blasting recipe
-	public MItemBlock blastingInputStack;
-	public MItemBlock blastingReturnStack;
+	@NonNullIf("recipeType %= Blasting") public MItemBlock blastingInputStack;
+	@NonNullIf("recipeType %= Blasting") public MItemBlock blastingReturnStack;
 
 	// Smoking recipe
-	public MItemBlock smokingInputStack;
-	public MItemBlock smokingReturnStack;
+	@NonNullIf("recipeType %= Smoking") public MItemBlock smokingInputStack;
+	@NonNullIf("recipeType %= Smoking") public MItemBlock smokingReturnStack;
 
 	// Stone cutting recipe
-	public MItemBlock stoneCuttingInputStack;
-	public MItemBlock stoneCuttingReturnStack;
+	@NonNullIf("recipeType %= Stone cutting") public MItemBlock stoneCuttingInputStack;
+	@NonNullIf("recipeType %= Stone cutting") public MItemBlock stoneCuttingReturnStack;
 
 	// Campfire cooking recipe
-	public MItemBlock campfireCookingInputStack;
-	public MItemBlock campfireCookingReturnStack;
+	@NonNullIf("recipeType %= Campfire cooking") public MItemBlock campfireCookingInputStack;
+	@NonNullIf("recipeType %= Campfire cooking") public MItemBlock campfireCookingReturnStack;
 
 	// Smithing recipe
-	public MItemBlock smithingInputStack;
-	public MItemBlock smithingInputAdditionStack;
+	@NonNullIf("recipeType %= Smithing") public MItemBlock smithingInputStack;
+	@NonNullIf("recipeType %= Smithing") public MItemBlock smithingInputAdditionStack;
 	public MItemBlock smithingInputTemplateStack;
-	public MItemBlock smithingReturnStack;
+	@NonNullIf("recipeType %= Smithing") public MItemBlock smithingReturnStack;
 
 	// Brewing recipe
-	public MItemBlock brewingInputStack;
-	public MItemBlock brewingIngredientStack;
-	public MItemBlock brewingReturnStack;
+	@NonNullIf("recipeType %= Brewing") public MItemBlock brewingInputStack;
+	@NonNullIf("recipeType %= Brewing") public MItemBlock brewingIngredientStack;
+	@NonNullIf("recipeType %= Brewing") public MItemBlock brewingReturnStack;
 
 	private Recipe() {
 		this(null);

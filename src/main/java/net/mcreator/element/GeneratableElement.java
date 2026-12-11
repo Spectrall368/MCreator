@@ -26,9 +26,12 @@ import net.mcreator.element.converter.ConverterUtils;
 import net.mcreator.element.converter.IConverter;
 import net.mcreator.element.parts.IWorkspaceDependent;
 import net.mcreator.element.parts.procedure.RetvalProcedure;
+import net.mcreator.generator.mapping.MappableElement;
 import net.mcreator.generator.template.IAdditionalTemplateDataProvider;
+import net.mcreator.plugin.PluginLoader;
+import net.mcreator.ui.MCreator;
 import net.mcreator.ui.minecraft.states.StateMap;
-import net.mcreator.util.TestUtil;
+import net.mcreator.workspace.IWorkspaceProvider;
 import net.mcreator.workspace.Workspace;
 import net.mcreator.workspace.elements.ModElement;
 import org.apache.logging.log4j.LogManager;
@@ -37,14 +40,13 @@ import org.apache.logging.log4j.Logger;
 import javax.annotation.Nonnull;
 import javax.annotation.Nullable;
 import java.awt.image.BufferedImage;
-import java.lang.reflect.Field;
 import java.lang.reflect.Type;
 import java.util.List;
 import java.util.stream.Collectors;
 
 public abstract class GeneratableElement {
 
-	public static final int formatVersion = 85;
+	public static final int formatVersion = 89;
 
 	private static final Logger LOG = LogManager.getLogger("Generatable Element");
 
@@ -92,27 +94,20 @@ public abstract class GeneratableElement {
 		return conversionApplied;
 	}
 
-	public final boolean performQuickValidation() {
-		for (Field field : getClass().getDeclaredFields()) {
-			if (field.isAnnotationPresent(Nonnull.class)) {
-				field.setAccessible(true);
-				try {
-					if (field.get(this) == null) {
-						LOG.warn(
-								"Field {} of mod element {} is null, but should not be. Assuming invalid generatable element.",
-								field.getName(), this.element.getName());
-						return false;
-					}
-				} catch (IllegalAccessException ignored) {
-				}
-			}
-		}
-
-		return true;
-	}
-
 	public boolean isUnknown() {
 		return false;
+	}
+
+	/**
+	 * Checks if the passed type is likely part of the data model and not related to the technical part of the application.
+	 * Scanning types that do not pass this condition will most probably lead to a {@link StackOverflowError}.
+	 *
+	 * @param clazz The type that should be checked.
+	 * @return Whether it is safe to scan instances of the {@code clazz} deeper.
+	 */
+	public static boolean isDataModelObject(Class<?> clazz) {
+		return (clazz.getModule() == MCreator.class.getModule() || PluginLoader.INSTANCE.getPluginModules()
+				.contains(clazz.getModule())) && !IWorkspaceProvider.class.isAssignableFrom(clazz);
 	}
 
 	public static class GSONAdapter
@@ -125,7 +120,7 @@ public abstract class GeneratableElement {
 					.setStrictness(Strictness.LENIENT);
 
 			RetvalProcedure.GSON_ADAPTERS.forEach(gsonBuilder::registerTypeAdapter);
-
+			gsonBuilder.registerTypeHierarchyAdapter(MappableElement.class, new MappableElement.GSONAdapter());
 			gsonBuilder.registerTypeAdapter(StateMap.class, new StateMap.GSONAdapter());
 
 			gson = gsonBuilder.create();
@@ -200,7 +195,6 @@ public abstract class GeneratableElement {
 							LOG.warn("Failed to convert mod element {} of type {} to FV{} using {}",
 									lastModElement.getName(), modElementType, converter.getVersionConvertingTo(),
 									converter.getClass().getSimpleName(), e);
-							TestUtil.failIfTestingEnvironment();
 						}
 
 						if (generatableElement == null
@@ -225,7 +219,6 @@ public abstract class GeneratableElement {
 							LOG.warn("Failed to convert mod element {} of type {} to FV{} using {}",
 									lastModElement.getName(), modElementTypeString, converter.getVersionConvertingTo(),
 									converter.getClass().getSimpleName(), e2);
-							TestUtil.failIfTestingEnvironment();
 						}
 						ConverterUtils.convertElementToDifferentType(converter, lastModElement, result);
 					} catch (Exception e2) {
@@ -236,8 +229,7 @@ public abstract class GeneratableElement {
 
 				return null;
 			} catch (Exception e) {
-				LOG.warn("Failed to deserialize mod element {}", lastModElement.getName(), e);
-				return null;
+				throw new JsonParseException("Failed to deserialize mod element " + lastModElement.getName(), e);
 			}
 		}
 

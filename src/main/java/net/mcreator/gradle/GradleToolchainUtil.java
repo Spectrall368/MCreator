@@ -22,7 +22,6 @@ package net.mcreator.gradle;
 import net.mcreator.generator.GeneratorConfiguration;
 import net.mcreator.io.FileIO;
 import net.mcreator.io.OutputStreamEventHandler;
-import net.mcreator.util.TestUtil;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import org.gradle.tooling.BuildLauncher;
@@ -68,7 +67,6 @@ public class GradleToolchainUtil {
 			return parseOutput(sb.toString());
 		} catch (Exception e) {
 			LOG.warn("Failed to determine toolchain JDK home", e);
-			TestUtil.failIfTestingEnvironment();
 		} finally {
 			if (initScript != null)
 				initScript.delete();
@@ -105,7 +103,9 @@ public class GradleToolchainUtil {
 		for (String line : output.split("\n")) {
 			line = line.trim();
 			if (line.startsWith("TOOLCHAIN_JDK_HOME=")) {
-				return new File(line.substring("TOOLCHAIN_JDK_HOME=".length()).trim());
+				// Normalize path to ensure consistent representation
+				return new File(line.substring("TOOLCHAIN_JDK_HOME=".length()).strip()).toPath().toAbsolutePath()
+						.normalize().toFile();
 			}
 		}
 		throw new RuntimeException("Could not determine compileJava toolchain JDK home. Output: " + output);

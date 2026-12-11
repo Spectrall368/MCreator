@@ -21,8 +21,6 @@ package net.mcreator.element.types;
 import net.mcreator.element.BaseType;
 import net.mcreator.element.GeneratableElement;
 import net.mcreator.element.parts.*;
-import net.mcreator.element.parts.Fluid;
-import net.mcreator.element.parts.Particle;
 import net.mcreator.element.parts.procedure.NumberProcedure;
 import net.mcreator.element.parts.procedure.Procedure;
 import net.mcreator.element.parts.procedure.StringListProcedure;
@@ -55,6 +53,7 @@ import javax.swing.*;
 import java.awt.*;
 import java.awt.image.BufferedImage;
 import java.io.File;
+import java.lang.module.ModuleDescriptor;
 import java.util.*;
 import java.util.List;
 import java.util.stream.Collectors;
@@ -73,6 +72,7 @@ import java.util.stream.Collectors;
 	@TextureReference(TextureType.BLOCK) public TextureHolder textureBack;
 	public int renderType;
 	@Nonnull public String customModelName;
+	@LimitedOptions({ "none", "player_y_axis", "player_all_axis", "block_y_axis", "block_all_axis", "log" })
 	public int rotationMode;
 	public boolean enablePitch;
 	public boolean emissiveRendering;
@@ -82,23 +82,29 @@ import java.util.stream.Collectors;
 
 	@ModElementReference @ResourceReference("animation") public List<AnimationEntry> animations;
 
-	@TextureReference(TextureType.ITEM) public TextureHolder itemTexture;
-	@TextureReference(TextureType.BLOCK) public TextureHolder particleTexture;
+	@TextureReference(TextureType.ITEM) @Nullable public TextureHolder itemTexture;
+	@TextureReference(TextureType.BLOCK) @Nullable public TextureHolder particleTexture;
 
-	public String blockBase;
+	@Nullable
+	@LimitedOptions({ "Stairs", "Slab", "Fence", "Wall", "Leaves", "TrapDoor", "Pane", "Door", "FenceGate", "EndRod",
+			"PressurePlate", "Button", "FlowerPot", "Sign", "HangingSign" }) public String blockBase;
+	@LimitedOptions({ "OAK", "STONE", "IRON" })
+	@NonNullIf({ "blockBase %= Door", "blockBase %= TrapDoor", "blockBase %= PressurePlate", "blockBase %= Button" })
 	public String blockSetType;
-	public MItemBlock pottedPlant;
-	public Particle leavesParticleType;
-	public double leavesParticleChance;
-	@TextureReference(TextureType.ENTITY) public TextureHolder signEntityTexture;
-	@TextureReference(TextureType.SCREEN) public TextureHolder signGUITexture;
+	@NonNullIf("blockBase %= FlowerPot") public MItemBlock pottedPlant;
+	public ParticleEntry leavesParticleType;
+	@Numeric(init = 0.01, min = 0, max = 1, step = 0.001) public double leavesParticleChance;
+	@NonNullIf({ "blockBase %= Sign", "blockBase %= HangingSign" }) @TextureReference(TextureType.ENTITY)
+	public TextureHolder signEntityTexture;
+	@NonNullIf("blockBase %= HangingSign") @TextureReference(TextureType.SCREEN) public TextureHolder signGUITexture;
 
-	public String tintType;
+	@LimitedOptions({ "No tint", "Grass", "Foliage", "Birch foliage", "Spruce foliage", "Default foliage", "Water",
+			"Sky", "Fog", "Water fog" }) public String tintType;
 	public boolean isItemTinted;
 
 	public boolean hasTransparency;
 	public boolean connectedSides;
-	public String transparencyType;
+	@LimitedOptions({ "SOLID", "CUTOUT", "CUTOUT_MIPPED", "TRANSLUCENT" }) public String transparencyType;
 
 	public boolean disableOffset;
 	public List<BoxEntry> boundingBoxes;
@@ -107,68 +113,68 @@ import java.util.stream.Collectors;
 
 	public String name;
 	public StringListProcedure specialInformation;
-	public double hardness;
-	public double resistance;
+	@Numeric(init = 1, min = -1, max = 64000, step = 0.05) public double hardness;
+	@Numeric(init = 10, min = 0, max = Integer.MAX_VALUE, step = 0.5) public double resistance;
 	public boolean hasGravity;
 	public boolean isWaterloggable;
 
 	public boolean hasBlockItem;
-	public int maxStackSize;
-	public String rarity;
+	@Numeric(init = 64, min = 1, max = 99, step = 1) public int maxStackSize;
+	@LimitedOptions({ "COMMON", "UNCOMMON", "RARE", "EPIC" }) public String rarity;
 	public boolean immuneToFire;
 	@ModElementReference public List<TabEntry> creativeTabs;
 
-	@Nonnull public String destroyTool;
+	@LimitedOptions({ "Not specified", "pickaxe", "axe", "shovel", "hoe" }) @Nonnull public String destroyTool;
 	public MItemBlock customDrop;
-	public int dropAmount;
-	public int xpAmountMin;
-	public int xpAmountMax;
+	@Numeric(init = 1, min = 0, max = 99, step = 1) public int dropAmount;
+	@Numeric(init = 0, min = 0, max = 1024, step = 1, allowMinMaxEqual = true) public int xpAmountMin;
+	@Numeric(init = 0, min = 0, max = 1024, step = 1, allowMinMaxEqual = true) public int xpAmountMax;
 	public boolean useLootTableForDrops;
 	public boolean requiresCorrectTool;
 
-	public double enchantPowerBonus;
+	@Numeric(init = 0, min = 0, max = 1024, step = 0.1) public double enchantPowerBonus;
 	public boolean plantsGrowOn;
 	public boolean canRedstoneConnect;
 	public boolean hasCustomOpacity;
-	public int lightOpacity;
+	@Numeric(init = 15, min = 0, max = 15, step = 1) public int lightOpacity;
 
-	public int tickRate;
+	@Numeric(init = 0, min = 0, max = 9999999, step = 1) public int tickRate;
 	public boolean tickRandomly;
 
 	public boolean isReplaceable;
 	public boolean canProvidePower;
 	public NumberProcedure emittedRedstonePower;
-	public String colorOnMap;
-	public String noteBlockInstrument;
+	@NonNullMappable("DEFAULT") public MapColor colorOnMap;
+	@NonNullMappable("harp") public NoteBlockInstrument noteBlockInstrument;
 	public MItemBlock creativePickItem;
-	public String offsetType;
-	public String aiPathNodeType;
+	@LimitedOptions({ "NONE", "XZ", "XYZ" }) public String offsetType;
+	@NonNullMappable("DEFAULT") public AIPathNodeType aiPathNodeType;
 	public Color beaconColorModifier;
 	public MItemBlock strippingResult;
 
 	public boolean ignitedByLava;
-	public int flammability;
-	public int fireSpreadSpeed;
+	@Numeric(init = 0, min = 0, max = 1024, step = 1) public int flammability;
+	@Numeric(init = 0, min = 0, max = 1024, step = 1) public int fireSpreadSpeed;
 
 	public boolean isLadder;
-	public double slipperiness;
-	public double speedFactor;
-	public double jumpFactor;
-	public String reactionToPushing;
+	@Numeric(init = 0.6, min = 0.01, max = 5, step = 0.01) public double slipperiness;
+	@Numeric(init = 1, min = -1000, max = 1000, step = 0.1) public double speedFactor;
+	@Numeric(init = 1, min = -1000, max = 1000, step = 0.1) public double jumpFactor;
+	@LimitedOptions({ "NORMAL", "DESTROY", "BLOCK", "PUSH_ONLY", "IGNORE" }) public String reactionToPushing;
 
 	public boolean isNotColidable;
 
-	public boolean isCustomSoundType;
 	public StepSound soundOnStep;
-	public Sound breakSound;
-	public Sound fallSound;
-	public Sound hitSound;
-	public Sound placeSound;
-	public Sound stepSound;
+	public boolean isCustomSoundType;
+	@NonNullIf("isCustomSoundType") public Sound breakSound;
+	@NonNullIf("isCustomSoundType") public Sound fallSound;
+	@NonNullIf("isCustomSoundType") public Sound hitSound;
+	@NonNullIf("isCustomSoundType") public Sound placeSound;
+	@NonNullIf("isCustomSoundType") public Sound stepSound;
 
 	public NumberProcedure luminance;
 	public boolean unbreakable;
-	public String vanillaToolTier;
+	@LimitedOptions({ "NONE", "STONE", "IRON", "DIAMOND" }) public String vanillaToolTier;
 	public Procedure additionalHarvestCondition;
 
 	public Procedure placingCondition;
@@ -179,16 +185,16 @@ import java.util.stream.Collectors;
 	public Procedure onBonemealSuccess;
 
 	public boolean sensitiveToVibration;
-	public List<GameEventEntry> vibrationalEvents;
-	public NumberProcedure vibrationSensitivityRadius;
+	@NonNullIf("sensitiveToVibration") public List<GameEventEntry> vibrationalEvents;
+	@NonNullIf("sensitiveToVibration") public NumberProcedure vibrationSensitivityRadius;
 	public Procedure canReceiveVibrationCondition;
 	public Procedure onReceivedVibration;
 
 	public boolean hasInventory;
-	@ModElementReference @Nullable public String guiBoundTo;
+	@ModElementReference(acceptedTypes = { GUI.class }) @Nullable public String guiBoundTo;
 	public boolean openGUIOnRightClick;
-	public int inventorySize;
-	public int inventoryStackSize;
+	@Numeric(init = 9, min = 0, max = 256, step = 1) public int inventorySize;
+	@Numeric(init = 99, min = 1, max = 1024, step = 1) public int inventoryStackSize;
 	public boolean inventoryDropWhenDestroyed;
 	public boolean inventoryComparatorPower;
 	public List<Integer> inventoryOutSlotIDs;
@@ -197,14 +203,19 @@ import java.util.stream.Collectors;
 	public Procedure inventoryAutomationPlaceCondition;
 
 	public boolean hasEnergyStorage;
+	@NonNullIf("hasEnergyStorage") @Numeric(init = 0, min = 0, max = Integer.MAX_VALUE, step = 1)
 	public int energyInitial;
+	@NonNullIf("hasEnergyStorage") @Numeric(init = 400000, min = 0, max = Integer.MAX_VALUE, step = 1)
 	public int energyCapacity;
+	@NonNullIf("hasEnergyStorage") @Numeric(init = 200, min = 0, max = Integer.MAX_VALUE, step = 1)
 	public int energyMaxReceive;
+	@NonNullIf("hasEnergyStorage") @Numeric(init = 200, min = 0, max = Integer.MAX_VALUE, step = 1)
 	public int energyMaxExtract;
 
 	public boolean isFluidTank;
+	@NonNullIf("isFluidTank") @Numeric(init = 8000, min = 0, max = Integer.MAX_VALUE, step = 1)
 	public int fluidCapacity;
-	@ModElementReference public List<Fluid> fluidRestrictions;
+	@NonNullIf("isFluidTank") @ModElementReference public List<FluidEntry> fluidRestrictions;
 
 	public Procedure onRightClicked;
 	public Procedure onBlockAdded;
@@ -224,11 +235,13 @@ import java.util.stream.Collectors;
 
 	public boolean generateFeature;
 	@ModElementReference public List<BiomeEntry> restrictionBiomes;
-	@ModElementReference public List<MItemBlock> blocksToReplace;
-	public String generationShape;
-	public int frequencyPerChunks;
-	public int frequencyOnChunk;
+	@NonNullIf("generateFeature") @ModElementReference public List<MItemBlock> blocksToReplace;
+	@LimitedOptions({ "UNIFORM", "TRIANGLE" }) public String generationShape;
+	@NonNullIf("generateFeature") @Numeric(init = 10, min = 1, max = 64, step = 1) public int frequencyPerChunks;
+	@NonNullIf("generateFeature") @Numeric(init = 16, min = 1, max = 64, step = 1) public int frequencyOnChunk;
+	@NonNullIf("generateFeature") @Numeric(init = 0, min = -64, max = 320, step = 1, allowMinMaxEqual = true)
 	public int minGenerateHeight;
+	@NonNullIf("generateFeature") @Numeric(init = 64, min = -64, max = 320, step = 1, allowMinMaxEqual = true)
 	public int maxGenerateHeight;
 
 	private Block() {
@@ -248,16 +261,14 @@ import java.util.stream.Collectors;
 		this.blockSetType = "OAK";
 		this.leavesParticleChance = 0;
 		this.tintType = "No tint";
-		this.boundingBoxes = new ArrayList<>();
+		this.boundingBoxes = new ArrayList<>(List.of(new IBlockWithBoundingBox.BoxEntry()));
 		this.restrictionBiomes = new ArrayList<>();
+		this.blocksToReplace = new ArrayList<>();
 		this.reactionToPushing = "NORMAL";
 		this.slipperiness = 0.6;
 		this.speedFactor = 1.0;
 		this.jumpFactor = 1.0;
 		this.hasCustomOpacity = true;
-		this.colorOnMap = "DEFAULT";
-		this.noteBlockInstrument = "harp";
-		this.aiPathNodeType = "DEFAULT";
 		this.offsetType = "NONE";
 		this.generationShape = "UNIFORM";
 		this.destroyTool = "Not specified";
@@ -269,6 +280,7 @@ import java.util.stream.Collectors;
 		this.energyMaxReceive = 200;
 		this.energyMaxExtract = 200;
 		this.fluidCapacity = 8000;
+		this.fluidRestrictions = new ArrayList<>();
 
 		this.vibrationalEvents = new ArrayList<>();
 
@@ -507,8 +519,11 @@ import java.util.stream.Collectors;
 		if (generateFeature) {
 			baseTypes.add(BaseType.CONFIGUREDFEATURE);
 			if (getModElement().getGenerator().getGeneratorConfiguration().getGeneratorFlavor()
-					== GeneratorFlavor.FABRIC) // Fabric needs Java code to register feature generation
-				baseTypes.add(BaseType.FEATURE);
+					== GeneratorFlavor.FABRIC ||
+					ModuleDescriptor.Version.parse(getModElement().getGenerator().getGeneratorMinecraftVersion())
+							.compareTo(ModuleDescriptor.Version.parse("1.18.2")) <= 0)
+				baseTypes.add(
+						BaseType.FEATURE); // Fabric and old Forge versions needs Java code to register feature generation
 		}
 
 		if (hasInventory)
@@ -518,7 +533,7 @@ import java.util.stream.Collectors;
 	}
 
 	public Set<String> getVibrationalEvents() {
-		return vibrationalEvents.stream().map(e -> e.getMappedValue(1)).collect(Collectors.toSet());
+		return vibrationalEvents.stream().map(GameEventEntry::getUnmappedValue).collect(Collectors.toSet());
 	}
 
 	public int getLeavesParticleColor() {
@@ -667,6 +682,10 @@ import java.util.stream.Collectors;
 		public StateMap stateMap;
 
 		@Nullable transient Workspace workspace;
+
+		public StateEntry() {
+			this.boundingBoxes = new ArrayList<>(List.of(new IBlockWithBoundingBox.BoxEntry()));
+		}
 
 		@Override public void setWorkspace(@Nullable Workspace workspace) {
 			this.workspace = workspace;

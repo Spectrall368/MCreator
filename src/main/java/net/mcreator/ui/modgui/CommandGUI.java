@@ -19,11 +19,14 @@
 package net.mcreator.ui.modgui;
 
 import net.mcreator.blockly.BlocklyCompileNote;
+import net.mcreator.blockly.InternalBlocksLoader;
 import net.mcreator.blockly.data.BlocklyLoader;
+import net.mcreator.blockly.data.DynamicBlockLoader;
 import net.mcreator.blockly.data.ToolboxBlock;
 import net.mcreator.blockly.data.ToolboxType;
 import net.mcreator.blockly.java.BlocklyToJava;
 import net.mcreator.element.types.Command;
+import net.mcreator.element.util.AnnotationUtils;
 import net.mcreator.generator.blockly.BlocklyBlockCodeGenerator;
 import net.mcreator.generator.blockly.ProceduralBlockCodeGenerator;
 import net.mcreator.generator.template.TemplateGeneratorException;
@@ -35,6 +38,7 @@ import net.mcreator.ui.component.util.ComponentUtils;
 import net.mcreator.ui.component.util.PanelUtils;
 import net.mcreator.ui.help.HelpUtils;
 import net.mcreator.ui.init.L10N;
+import net.mcreator.ui.modgui.util.ComponentFromAnnotation;
 import net.mcreator.ui.validation.ValidationGroup;
 import net.mcreator.ui.validation.component.VTextField;
 import net.mcreator.util.TestUtil;
@@ -52,16 +56,9 @@ public class CommandGUI extends ModElementGUI<Command> implements IBlocklyPanelH
 
 	private final VTextField commandName = new VTextField(25).requireValue("elementgui.command.warning.empty_string")
 			.enableRealtimeValidation();
-	private final TranslatedComboBox type = new TranslatedComboBox(
-			//@formatter:off
-			Map.entry("STANDARD","elementgui.command.type.standard"),
-			Map.entry("SINGLEPLAYER_ONLY","elementgui.command.type.singleplayer_only"),
-			Map.entry("MULTIPLAYER_ONLY","elementgui.command.type.multiplayer_only"),
-			Map.entry("CLIENTSIDE","elementgui.command.type.clientside")
-			//@formatter:on
-	);
-	private final JComboBox<String> permissionLevel = new JComboBox<>(
-			new String[] { "No requirement", "1", "2", "3", "4" });
+	private final TranslatedComboBox type = ComponentFromAnnotation.translatedOptions(Command.class, "type",
+			"elementgui.command.type.");
+	private final JComboBox<String> permissionLevel = ComponentFromAnnotation.options(Command.class, "permissionLevel");
 	private final ValidationGroup page1group = new ValidationGroup();
 
 	private BlocklyPanel blocklyPanel;
@@ -82,47 +79,56 @@ public class CommandGUI extends ModElementGUI<Command> implements IBlocklyPanelH
 	@Override protected void initGUI() {
 		ComponentUtils.deriveFont(commandName, 16);
 
-		JPanel enderpanel = new JPanel(new GridLayout(3, 2, 10, 2));
+		JPanel properties = new JPanel(new GridLayout(3, 2, 4, 2));
 
-		enderpanel.add(
+		properties.add(
 				HelpUtils.wrapWithHelpButton(this.withEntry("command/name"), L10N.label("elementgui.command.name")));
-		enderpanel.add(commandName);
+		properties.add(commandName);
 
-		enderpanel.add(
+		properties.add(
 				HelpUtils.wrapWithHelpButton(this.withEntry("command/type"), L10N.label("elementgui.command.type")));
-		enderpanel.add(type);
+		properties.add(type);
 
-		enderpanel.add(HelpUtils.wrapWithHelpButton(this.withEntry("command/permission_level"),
+		properties.add(HelpUtils.wrapWithHelpButton(this.withEntry("command/permission_level"),
 				L10N.label("elementgui.command.permission_level")));
-		enderpanel.add(permissionLevel);
+		properties.add(permissionLevel);
 
-		enderpanel.setOpaque(false);
+		properties.setOpaque(false);
 
 		externalBlocks = BlocklyLoader.INSTANCE.getBlockLoader(BlocklyEditorType.COMMAND_ARG).getDefinedBlocks();
 
 		blocklyPanel = new BlocklyPanel(mcreator, BlocklyEditorType.COMMAND_ARG);
 		blocklyPanel.addTaskToRunAfterLoaded(() -> {
+			InternalBlocksLoader.loadBlocksAndCategoriesInPanel(blocklyPanel);
+			DynamicBlockLoader.loadBlocksAndCategoriesInPanel(blocklyPanel);
 			BlocklyLoader.INSTANCE.getBlockLoader(BlocklyEditorType.COMMAND_ARG)
 					.loadBlocksAndCategoriesInPanel(blocklyPanel, ToolboxType.COMMAND);
 			blocklyPanel.addChangeListener(
-					changeEvent -> new Thread(() -> regenerateBlockAssemblies(true), "CommandRegenerate").start());
+					_ -> new Thread(() -> regenerateBlockAssemblies(true), "CommandRegenerate").start());
 		});
 		if (!isEditingMode()) {
-			blocklyPanel.setInitialXML(Command.XML_BASE);
+			blocklyPanel.setInitialXML(AnnotationUtils.getBlocklyXMLDefaultValue(Command.class, "argsxml"));
 		}
 
-		blocklyPanel.setPreferredSize(new Dimension(450, 440));
+		JPanel blocklyAndToolbarPanel = new JPanel(new GridLayout());
+		blocklyAndToolbarPanel.setOpaque(false);
+		blocklyAndToolbarPanel.add(PanelUtils.northAndCenterElement(
+				new BlocklyEditorToolbar(mcreator, BlocklyEditorType.COMMAND_ARG, blocklyPanel, false), blocklyPanel));
 
-		JPanel args = PanelUtils.centerAndSouthElement(PanelUtils.northAndCenterElement(
-						new BlocklyEditorToolbar(mcreator, BlocklyEditorType.COMMAND_ARG, blocklyPanel, false), blocklyPanel),
-				compileNotesPanel);
+		compileNotesPanel.setPreferredSize(new Dimension(0, 70));
+
+		JComponent args = PanelUtils.centerAndSouthElement(blocklyAndToolbarPanel, compileNotesPanel);
 		ComponentUtils.makeSection(args, L10N.t("elementgui.command.arguments"));
-		args.setOpaque(false);
+		args.setPreferredSize(new Dimension(0, 460));
 
 		page1group.addValidationElement(commandName);
 
-		addPage(PanelUtils.northAndCenterElement(PanelUtils.join(FlowLayout.LEFT, enderpanel), args)).validate(
-				page1group).lazyValidate(BlocklyAggregatedValidationResult.blocklyValidator(this,
+		JPanel page1 = new JPanel(new BorderLayout(10, 10));
+		page1.add("Center", PanelUtils.northAndCenterElement(PanelUtils.join(FlowLayout.LEFT, properties), args));
+
+		page1.setOpaque(false);
+
+		addPage(page1).validate(page1group).lazyValidate(BlocklyAggregatedValidationResult.blocklyValidator(this,
 				message -> message.replace("Command", "Command arguments")));
 
 		if (!isEditingMode()) {

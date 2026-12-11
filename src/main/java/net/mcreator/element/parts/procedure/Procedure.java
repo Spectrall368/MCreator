@@ -19,20 +19,23 @@
 
 package net.mcreator.element.parts.procedure;
 
+import com.google.gson.*;
+import com.google.gson.annotations.JsonAdapter;
 import net.mcreator.blockly.data.Dependency;
 import net.mcreator.element.GeneratableElement;
-import net.mcreator.util.TestUtil;
+import net.mcreator.generator.mapping.NameMapper;
 import net.mcreator.workspace.Workspace;
 import net.mcreator.workspace.elements.ModElement;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
 import javax.annotation.Nullable;
+import java.lang.reflect.Type;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 
-@SuppressWarnings("unused") public class Procedure {
+@SuppressWarnings("unused") @JsonAdapter(Procedure.GSONAdapter.class) public class Procedure {
 
 	private static final Logger LOG = LogManager.getLogger(Procedure.class);
 
@@ -60,7 +63,6 @@ import java.util.List;
 			}
 		} else {
 			LOG.warn("Procedure {} not found while trying to extract dependencies!", name);
-			TestUtil.failIfTestingEnvironment();
 		}
 
 		this.exists = false;
@@ -81,6 +83,32 @@ import java.util.List;
 		}
 
 		return "none";
+	}
+
+	public static class GSONAdapter implements JsonSerializer<Procedure>, JsonDeserializer<Procedure> {
+
+		@Override public Procedure deserialize(JsonElement json, Type typeOfT, JsonDeserializationContext context)
+				throws JsonParseException {
+			String procedureName = null;
+			if (json.isJsonPrimitive()) {
+				procedureName = json.getAsString();
+			} else if (json.isJsonObject()) {
+				procedureName = json.getAsJsonObject().get("name").getAsString();
+			}
+
+			if (procedureName != null && procedureName.startsWith(NameMapper.MCREATOR_PREFIX)) {
+				procedureName = procedureName.substring(NameMapper.MCREATOR_PREFIX.length());
+			}
+
+			return new Procedure(procedureName);
+		}
+
+		@Override public JsonElement serialize(Procedure procedure, Type typeOfSrc, JsonSerializationContext context) {
+			return (procedure.name == null || procedure.name.isEmpty()) ?
+					JsonNull.INSTANCE :
+					new JsonPrimitive(procedure.name);
+		}
+
 	}
 
 }

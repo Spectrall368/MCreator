@@ -22,6 +22,7 @@ import net.mcreator.blockly.data.Dependency;
 import net.mcreator.blockly.data.DependencyProviderInput;
 import net.mcreator.blockly.data.StatementInput;
 import net.mcreator.blockly.java.ProcedureCodeOptimizer;
+import net.mcreator.generator.GeneratorWrapper;
 import net.mcreator.generator.IGeneratorProvider;
 import net.mcreator.generator.template.TemplateGenerator;
 import net.mcreator.generator.template.TemplateGeneratorException;
@@ -35,6 +36,7 @@ import org.apache.logging.log4j.Logger;
 import org.w3c.dom.Document;
 import org.w3c.dom.Element;
 import org.xml.sax.InputSource;
+import org.xml.sax.SAXException;
 
 import javax.annotation.Nonnull;
 import javax.annotation.Nullable;
@@ -58,7 +60,7 @@ public abstract class BlocklyToCode implements IGeneratorProvider {
 	@Nullable private final TemplateGenerator templateGenerator;
 	private final Workspace workspace;
 
-	protected final List<IBlockGenerator> blockGenerators;
+	private final Map<String, IBlockGenerator> typeToBlockGenerator;
 
 	protected final BlocklyEditorType editorType;
 
@@ -72,6 +74,8 @@ public abstract class BlocklyToCode implements IGeneratorProvider {
 	// These variables hold the current template for the head/tail of the currently processed block
 	private String headSection = "";
 	private String tailSection = "";
+
+	private final StringBuilder additionalCode = new StringBuilder();
 
 	private int blockCount = 0;
 
@@ -92,10 +96,21 @@ public abstract class BlocklyToCode implements IGeneratorProvider {
 		compileNotes = new ArrayList<>();
 		dependencies = new HashSet<>();
 
-		blockGenerators = new ArrayList<>();
+		Map<String, IBlockGenerator> typeToBlockGenerator = new HashMap<>();
 
-		// add external generators provided by user
-		blockGenerators.addAll(Arrays.asList(externalGenerators));
+		// load internally defined blocks first (external generators take precedence)
+		for (IBlockGenerator generator : InternalBlocksLoader.getInternalBlocks(editorType)) {
+			for (String blockType : generator.getSupportedBlocks())
+				typeToBlockGenerator.put(blockType, generator);
+		}
+
+		// add external generators second
+		for (IBlockGenerator generator : externalGenerators) {
+			for (String blockType : generator.getSupportedBlocks())
+				typeToBlockGenerator.put(blockType, generator);
+		}
+
+		this.typeToBlockGenerator = Collections.unmodifiableMap(typeToBlockGenerator);
 	}
 
 	/**
@@ -113,7 +128,7 @@ public abstract class BlocklyToCode implements IGeneratorProvider {
 
 		if (sourceXML != null && !sourceXML.isBlank()) {
 			try {
-				final Document doc = DocumentBuilderFactory.newInstance().newDocumentBuilder()
+				final Document doc = DocumentBuilderFactory.newDefaultInstance().newDocumentBuilder()
 						.parse(new InputSource(new StringReader(sourceXML)));
 				doc.getDocumentElement().normalize();
 
@@ -136,8 +151,13 @@ public abstract class BlocklyToCode implements IGeneratorProvider {
 				throw e;
 			} catch (Exception e) {
 				LOG.error("Failed to parse Blockly XML", e);
-				addCompileNote(new BlocklyCompileNote(BlocklyCompileNote.Type.ERROR,
-						L10N.t("blockly.errors.exception_compiling", e.getMessage())));
+				if (e instanceof SAXException saxException) {
+					addCompileNote(new BlocklyCompileNote(BlocklyCompileNote.Type.ERROR,
+							L10N.t("blockly.errors.exception_compiling", saxException.toString())));
+				} else {
+					addCompileNote(new BlocklyCompileNote(BlocklyCompileNote.Type.ERROR,
+							L10N.t("blockly.errors.exception_compiling", e.getMessage())));
+				}
 			}
 		} else {
 			addCompileNote(
@@ -176,6 +196,14 @@ public abstract class BlocklyToCode implements IGeneratorProvider {
 		return code.toString();
 	}
 
+	public final void addAdditionalCode(String code) {
+		additionalCode.append(code);
+	}
+
+	public final String getAdditionalCode() {
+		return additionalCode.toString();
+	}
+
 	public final String getExtraTemplatesCode() throws TemplateGeneratorException {
 		StringBuilder code = new StringBuilder();
 		if (templateGenerator != null) {
@@ -206,7 +234,7 @@ public abstract class BlocklyToCode implements IGeneratorProvider {
 	}
 
 	public final List<Dependency> getDependencies() {
-		return dependencies.stream().sorted()
+		return dependencies.stream().filter(Objects::nonNull).sorted()
 				// this is here for compatibility with workspaces before 2020.4
 				.map(e -> {
 					if (e.getRawType().equals("int"))
@@ -229,6 +257,9 @@ public abstract class BlocklyToCode implements IGeneratorProvider {
 	}
 
 	public final void addDependency(Dependency dependency) {
+		if (dependency == null)
+			return;
+
 		// check if used by statement input and skip in this case
 		if (checkIfDepProviderInputsProvide(dependency))
 			return;
@@ -277,39 +308,32 @@ public abstract class BlocklyToCode implements IGeneratorProvider {
 
 			String type = block.getAttribute("type");
 
-			if (block.getAttribute("disabled").equals("true")) { // Skip disabled blocks
+			// Skip disabled blocks
+			if (!block.getAttribute("disabled-reasons").isEmpty() || block.getAttribute("disabled").equals("true")) {
 				addCompileNote(new BlocklyCompileNote(BlocklyCompileNote.Type.WARNING,
 						L10N.t("blockly.warnings.disabled_block_type.skip", type)));
 			} else {
-				boolean generated = false;
-				for (IBlockGenerator generator : blockGenerators) {
-					if (generator.getBlockType() == IBlockGenerator.BlockType.PROCEDURAL && Arrays.asList(
-							generator.getSupportedBlocks()).contains(type)) {
-						try {
-							// if the current procedural block is not of type ProceduralBlockCodeGenerator, append tail,
-							// because the following block cannot be part of the current head/tail sections
-							if (!(generator instanceof IBlockGeneratorWithSections)) {
-								IBlockGeneratorWithSections.terminateSections(this);
-							}
-							generator.generateBlock(this, block);
-						} catch (TemplateGeneratorException e) {
-							throw e;
-						} catch (Exception e) {
-							// Any other exception that can occur during block generation
-							throw new TemplateGeneratorException(
-									"Uncaught exception while generating block of type: " + type, e);
+				IBlockGenerator generator = typeToBlockGenerator.get(type);
+				if (generator != null && generator.getBlockType() == IBlockGenerator.BlockType.PROCEDURAL) {
+					try {
+						// if the current procedural block is not of type ProceduralBlockCodeGenerator, append tail,
+						// because the following block cannot be part of the current head/tail sections
+						if (!(generator instanceof IBlockGeneratorWithSections)) {
+							IBlockGeneratorWithSections.terminateSections(this);
 						}
-
-						usedBlocks.add(type);
-
-						lastProceduralBlockType = type; // update last block type generated
-
-						generated = true;
-						break;
+						generator.generateBlock(this, block);
+					} catch (TemplateGeneratorException e) {
+						throw e;
+					} catch (Exception e) {
+						// Any other exception that can occur during block generation
+						throw new TemplateGeneratorException(
+								"Uncaught exception while generating block of type: " + type, e);
 					}
-				}
 
-				if (!generated) {
+					usedBlocks.add(type);
+
+					lastProceduralBlockType = type; // update last block type generated
+				} else {
 					addCompileNote(new BlocklyCompileNote(BlocklyCompileNote.Type.WARNING,
 							L10N.t("blockly.warnings.unknown_block_type.skip", type)));
 				}
@@ -330,32 +354,25 @@ public abstract class BlocklyToCode implements IGeneratorProvider {
 		Element block = conditionBlocks.getFirst();
 		String type = block.getAttribute("type");
 
-		if (block.getAttribute("disabled").equals("true")) { // Add compile error if block is disabled
+		// Add compile error if block is disabled
+		if (!block.getAttribute("disabled-reasons").isEmpty() || block.getAttribute("disabled").equals("true")) {
 			addCompileNote(new BlocklyCompileNote(BlocklyCompileNote.Type.ERROR,
 					L10N.t("blockly.errors.disabled_block_type.remove", type)));
 		} else {
-			boolean generated = false;
-			for (IBlockGenerator generator : blockGenerators) {
-				if (generator.getBlockType() == IBlockGenerator.BlockType.OUTPUT && Arrays.asList(
-						generator.getSupportedBlocks()).contains(type)) {
-					try {
-						generator.generateBlock(this, block);
-					} catch (TemplateGeneratorException e) {
-						throw e;
-					} catch (Exception e) {
-						// Any other exception that can occur during block generation
-						throw new TemplateGeneratorException(
-								"Uncaught exception while generating block of type: " + type, e);
-					}
-
-					usedBlocks.add(type);
-
-					generated = true;
-					break;
+			IBlockGenerator generator = typeToBlockGenerator.get(type);
+			if (generator != null && generator.getBlockType() == IBlockGenerator.BlockType.OUTPUT) {
+				try {
+					generator.generateBlock(this, block);
+				} catch (TemplateGeneratorException e) {
+					throw e;
+				} catch (Exception e) {
+					// Any other exception that can occur during block generation
+					throw new TemplateGeneratorException("Uncaught exception while generating block of type: " + type,
+							e);
 				}
-			}
 
-			if (!generated) {
+				usedBlocks.add(type);
+			} else {
 				addCompileNote(new BlocklyCompileNote(BlocklyCompileNote.Type.ERROR,
 						L10N.t("blockly.errors.unknown_block_type.remove", type)));
 			}
@@ -393,7 +410,7 @@ public abstract class BlocklyToCode implements IGeneratorProvider {
 	/**
 	 * Helper method to process an output block and remove surrounding parentheses if possible
 	 *
-	 * @param element The element to process
+	 * @param element The element to proces
 	 * @throws TemplateGeneratorException If the template can't be generated
 	 */
 	public final void processOutputBlockWithoutParentheses(Element element) throws TemplateGeneratorException {
@@ -404,7 +421,7 @@ public abstract class BlocklyToCode implements IGeneratorProvider {
 	/**
 	 * Helper method to process an output block and remove surrounding parentheses if possible
 	 *
-	 * @param element   The element to process
+	 * @param element   The element to proces
 	 * @param blacklist The characters that can't be contained at the top nesting level when optimizing the element
 	 * @throws TemplateGeneratorException If the template can't be generated
 	 */
@@ -417,7 +434,7 @@ public abstract class BlocklyToCode implements IGeneratorProvider {
 	/**
 	 * Helper method to get the code of an output block and remove surrounding parentheses if possible
 	 *
-	 * @param element The element to process
+	 * @param element The element to proces
 	 * @return The generated code of the element with parentheses optimization
 	 * @throws TemplateGeneratorException If the template can't be generated
 	 */
@@ -428,12 +445,33 @@ public abstract class BlocklyToCode implements IGeneratorProvider {
 	/**
 	 * Helper method to process an output block and cast to int when needed
 	 *
-	 * @param element The element to process
+	 * @param element The element to proces
 	 * @throws TemplateGeneratorException If the template can't be generated
 	 */
 	public final void processOutputBlockToInt(Element element) throws TemplateGeneratorException {
 		String code = directProcessOutputBlock(this, element);
 		this.append(ProcedureCodeOptimizer.toInt(code));
+	}
+
+	/**
+	 * Helper method to process an output block to an object that can be converted to string
+	 * and handles an edge case of custom MCItem objects that are not mapped correctly
+	 *
+	 * @param element The element to proces
+	 * @throws TemplateGeneratorException If the template can't be generated
+	 */
+	public final String processOutputBlockToStringCompatible(Element element) throws TemplateGeneratorException {
+		String elementcode = BlocklyToCode.directProcessOutputBlock(this, element);
+		Element blockInInput = XMLUtil.getFirstChildrenWithName(element, "block");
+		if (blockInInput != null) {
+			if (blockInInput.getAttribute("type").equals("mcitem_all") || blockInInput.getAttribute("type")
+					.equals("mcitem_allblocks")) {
+				GeneratorWrapper wrapper = new GeneratorWrapper(this.getGenerator());
+				return "\"" + this.getWorkspaceSettings().getModID() + ":" + wrapper.getRegistryNameFromFullName(
+						elementcode) + "\"";
+			}
+		}
+		return elementcode;
 	}
 
 	/**
