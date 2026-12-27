@@ -3,6 +3,14 @@ let global_variables = [];
 Blockly.utils.colour.setHsvSaturation(MCR_BLOCKLY_PREF['saturation']);
 Blockly.utils.colour.setHsvValue(MCR_BLOCKLY_PREF['value']);
 
+// Blockly 13+ uses in-page HTML dialogs by default, route them to native JS dialogs handled by SwingJSDialogHandler
+Blockly.dialog.setAlert((message, callback) => {
+    window.alert(message);
+    if (callback) callback();
+});
+Blockly.dialog.setConfirm((message, callback) => callback(window.confirm(message)));
+Blockly.dialog.setPrompt((message, defaultValue, callback) => callback(window.prompt(message, defaultValue)));
+
 const blockly = document.getElementById('blockly');
 const workspace = Blockly.inject(blockly, {
     media: 'res/',
@@ -59,7 +67,7 @@ Blockly.Variables.allUsedVarModels = function () {
 
 Blockly.ContextMenuRegistry.registry.register({
     displayText: function () {
-        return javabridge.t("blockly.context_menu.cleanup_unused_blocks");
+        return translate("blockly.context_menu.cleanup_unused_blocks");
     },
     preconditionFn: function (scope) {
         if (scope.workspace.getTopBlocks().length > 1) {

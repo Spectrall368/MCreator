@@ -149,6 +149,30 @@ public class L10N {
 		return t_impl(rb, key, parameters);
 	}
 
+	/**
+	 * Collects all translations for keys starting with "blockly.". Keys not translated in the current
+	 * locale fall back to the English translation through the resource bundle parent chain.
+	 *
+	 * @return map of blockly.* translation keys to their translations in the current locale
+	 */
+	public static Map<String, String> getBlocklyTranslations() {
+		Map<String, String> translations = new HashMap<>();
+		Set<String> keys = new HashSet<>(rb.keySet());
+		keys.addAll(rb_en.keySet());
+		for (String key : keys) {
+			if (key.startsWith("blockly.")) {
+				try {
+					String value = t(key);
+					if (value != null)
+						translations.put(key, value);
+				} catch (IllegalArgumentException e) {
+					LOG.warn("Failed to format translation for key: {} in locale: {}", key, getLocale(), e);
+				}
+			}
+		}
+		return translations;
+	}
+
 	public static String t_en(String key, Object... parameters) {
 		return t_impl(rb_en, key, parameters);
 	}
@@ -158,7 +182,8 @@ public class L10N {
 			return null;
 
 		if (resourceBundle.containsKey(key)) {
-			String value = hardenHTMLString(resourceBundle.getString(key), rb_en.containsKey(key) ? rb_en.getString(key) : null);
+			String value = hardenHTMLString(resourceBundle.getString(key),
+					rb_en.containsKey(key) ? rb_en.getString(key) : null);
 			return MessageFormat.format(value, parameters);
 		} else if (key.startsWith("blockly.") && (key.endsWith(".tooltip") || key.endsWith(".tip") || key.endsWith(
 				".description"))) {
@@ -202,7 +227,9 @@ public class L10N {
 	}
 
 	public static JCheckBox checkbox(String key, Object... parameter) {
-		return new JCheckBox(t(key, parameter));
+		JCheckBox checkbox = new JCheckBox(t(key, parameter));
+		checkbox.setOpaque(false);
+		return checkbox;
 	}
 
 	public static JButton button(String key, Object... parameter) {
@@ -214,7 +241,9 @@ public class L10N {
 	}
 
 	public static JRadioButton radiobutton(String key, Object... parameter) {
-		return new JRadioButton(t(key, parameter));
+		JRadioButton radioButton = new JRadioButton(t(key, parameter));
+		radioButton.setOpaque(false);
+		return radioButton;
 	}
 
 	public static JToggleButton togglebutton(String key, Object... parameter) {

@@ -19,6 +19,8 @@
 package net.mcreator.ui.minecraft;
 
 import net.mcreator.element.parts.MItemBlock;
+import net.mcreator.generator.mapping.NameMapper;
+import net.mcreator.minecraft.DataListEntry;
 import net.mcreator.minecraft.MCItem;
 import net.mcreator.ui.MCreator;
 import net.mcreator.ui.dialogs.MCItemSelectorDialog;
@@ -31,6 +33,7 @@ import net.mcreator.ui.validation.validators.MCItemHolderValidator;
 import net.mcreator.util.image.EmptyIcon;
 import net.mcreator.util.image.ImageUtils;
 
+import javax.annotation.Nonnull;
 import javax.swing.*;
 import java.awt.*;
 import java.awt.event.*;
@@ -39,12 +42,11 @@ import java.util.List;
 
 public class MCItemHolder extends JButton implements IValidable {
 
-	private static final Color err = new Color(204, 166, 175);
-	private static final Color warn = new Color(236, 238, 207);
 	private static final Color bg = new Color(140, 140, 140);
 
-	private String block = "";
-	private final MCItemSelectorDialog bs;
+	@Nonnull private String block = "";
+	private boolean validReference = true;
+	private final MCItemSelectorDialog selectorDialog;
 
 	private boolean showValidation = true;
 	private boolean removeButtonHover;
@@ -65,11 +67,11 @@ public class MCItemHolder extends JButton implements IValidable {
 	public MCItemHolder(MCreator mcreator, MCItem.ListProvider blocksConsumer, boolean supportTags,
 			boolean hasPotions) {
 		this.mcreator = mcreator;
-		bs = new MCItemSelectorDialog(mcreator, blocksConsumer, supportTags, hasPotions);
-		bs.setItemSelectedListener(e -> {
-			MCItem bsa = bs.getSelectedMCItem();
-			if (bsa != null) {
-				setBlock(new MItemBlock(mcreator.getWorkspace(), bsa.getName()));
+		selectorDialog = new MCItemSelectorDialog(mcreator, blocksConsumer, supportTags, hasPotions);
+		selectorDialog.setItemSelectedListener(_ -> {
+			MCItem selectedItem = selectorDialog.getSelectedMCItem();
+			if (selectedItem != null) {
+				setBlock(new MItemBlock(mcreator.getWorkspace(), selectedItem.getName()));
 			}
 		});
 		initGUI();
@@ -85,28 +87,31 @@ public class MCItemHolder extends JButton implements IValidable {
 	}
 
 	public void setBlock(MItemBlock mItemBlock) {
-		if (mItemBlock != null && mItemBlock.isValidReference()) {
+		// Broken references are kept so they can be shown, but are treated as empty by the getters
+		if (mItemBlock != null && mItemBlock.getUnmappedValue() != null && !mItemBlock.getUnmappedValue().isEmpty()) {
 			setIcon(new ImageIcon(ImageUtils.resizeAA(
 					MCItem.getBlockIconBasedOnName(mcreator.getWorkspace(), mItemBlock.getUnmappedValue()).getImage(),
 					25)));
 			this.block = mItemBlock.getUnmappedValue();
+			this.validReference = mItemBlock.isValidReference();
 		} else {
 			setIcon(new EmptyIcon(25, 25));
 			block = "";
+			validReference = true;
 		}
 		listeners.forEach(listener -> listener.actionPerformed(new ActionEvent("", 0, "")));
 		getValidationStatus();
 	}
 
 	public MItemBlock getBlock() {
-		return new MItemBlock(mcreator.getWorkspace(), block);
+		return new MItemBlock(mcreator.getWorkspace(), validReference ? block : "");
 	}
 
 	/**
 	 * @return true if selector has item defined (air doesn't count as an item)
 	 */
 	public boolean containsItem() {
-		return block != null && !block.isEmpty() && !(block.equals("Blocks.AIR") || block.equals("Blocks.VOID_AIR")
+		return validReference && !(block.isEmpty() || block.equals("Blocks.AIR") || block.equals("Blocks.VOID_AIR")
 				|| block.equals("Blocks.CAVE_AIR"));
 	}
 
@@ -114,7 +119,11 @@ public class MCItemHolder extends JButton implements IValidable {
 	 * @return true if selector has item defined (air also counts)
 	 */
 	public boolean containsItemOrAir() {
-		return block != null && !block.isEmpty();
+		return validReference && !block.isEmpty();
+	}
+
+	public boolean containsAir() {
+		return containsItemOrAir() && !containsItem();
 	}
 
 	private void initGUI() {
@@ -133,7 +142,12 @@ public class MCItemHolder extends JButton implements IValidable {
 							&& e.getY() > getHeight() - 11) && !block.isEmpty()) {
 						setBlock(null);
 					} else {
-						bs.setVisible(true); // show block selector
+						// If custom element is removed while this holder is loaded, validReference might not be updated yet
+						var toSelect = (block.isEmpty() || block.startsWith("TAG:") || !getBlock().isValidReference()) ?
+								null :
+								new MCItem(new DataListEntry.Dummy(block));
+						selectorDialog.setInitialSelection(toSelect);
+						selectorDialog.setVisible(true); // show block selector
 					}
 					repaint();
 				}
@@ -158,7 +172,9 @@ public class MCItemHolder extends JButton implements IValidable {
 
 		if (showValidation && validator != null && currentValidationResult != null
 				&& currentValidationResult.type() != ValidationResult.Type.PASSED)
-			g.setColor(currentValidationResult.type() == ValidationResult.Type.ERROR ? err : warn);
+			g.setColor(currentValidationResult.type().getColor());
+		else if (!validReference)
+			g.setColor(ValidationResult.Type.ERROR.getColor());
 		else
 			g.setColor(isEnabled() ? bg : bg.brighter());
 
@@ -177,12 +193,9 @@ public class MCItemHolder extends JButton implements IValidable {
 				g.drawImage(removeIcon.getImage(), 0, getHeight() - 11, 11, 11, null);
 			}
 
-			if (validator != null && currentValidationResult != null) {
-				if (currentValidationResult.type() == ValidationResult.Type.WARNING) {
-					g.drawImage(UIRES.get("18px.warning").getImage(), getWidth() - 11, getHeight() - 11, 11, 11, null);
-				} else if (currentValidationResult.type() == ValidationResult.Type.ERROR) {
-					g.drawImage(UIRES.get("18px.remove").getImage(), getWidth() - 11, getHeight() - 11, 11, 11, null);
-				}
+			if (validator != null && currentValidationResult != null
+					&& currentValidationResult.type() != ValidationResult.Type.PASSED) {
+				currentValidationResult.type().icon(11).paintIcon(this, g, getWidth() - 11, getHeight() - 11);
 			}
 
 		}
@@ -209,10 +222,16 @@ public class MCItemHolder extends JButton implements IValidable {
 	private void updateTooltipText() {
 		boolean hasValidationMessage =
 				currentValidationResult != null && currentValidationResult.type() != ValidationResult.Type.PASSED;
-		if (!block.isEmpty()) {
-			this.setToolTipText(getBlock().getMappedValue() + (hasValidationMessage ?
-					"\n" + currentValidationResult.message() :
-					""));
+		if (!validReference) {
+			this.setToolTipText(
+					L10N.t("mcitemholder.broken_reference", block.replace(NameMapper.MCREATOR_PREFIX, "")) + (
+							hasValidationMessage ?
+									"\n" + currentValidationResult.message() :
+									""));
+		} else if (!block.isEmpty()) {
+			String readableName = getBlock().getDataListEntry().map(DataListEntry::getReadableName)
+					.orElse(block.replace(NameMapper.MCREATOR_PREFIX, ""));
+			this.setToolTipText(readableName + (hasValidationMessage ? "\n" + currentValidationResult.message() : ""));
 		} else if (hasValidationMessage) {
 			this.setToolTipText(currentValidationResult.message());
 		} else {

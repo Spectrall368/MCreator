@@ -20,6 +20,7 @@
 package net.mcreator.ui.modgui.bedrock;
 
 import net.mcreator.element.ModElementType;
+import net.mcreator.element.parts.BEEquipmentSlotEntry;
 import net.mcreator.element.parts.TabEntry;
 import net.mcreator.element.types.bedrock.BEItem;
 import net.mcreator.generator.mapping.NonMappableElement;
@@ -29,10 +30,10 @@ import net.mcreator.ui.MCreatorApplication;
 import net.mcreator.ui.component.TranslatedComboBox;
 import net.mcreator.ui.component.util.ComponentUtils;
 import net.mcreator.ui.component.util.PanelUtils;
-import net.mcreator.ui.dialogs.TypedTextureSelectorDialog;
 import net.mcreator.ui.help.HelpUtils;
 import net.mcreator.ui.init.L10N;
 import net.mcreator.ui.minecraft.*;
+import net.mcreator.ui.minecraft.bedrock.digger.JDiggerList;
 import net.mcreator.ui.modgui.ModElementGUI;
 import net.mcreator.ui.modgui.util.ComponentFromAnnotation;
 import net.mcreator.ui.validation.ValidationGroup;
@@ -88,6 +89,13 @@ public class BEItemGUI extends ModElementGUI<BEItem> {
 	private final TranslatedComboBox animation = ComponentFromAnnotation.translatedOptions(BEItem.class, "animation",
 			"elementgui.item.item_animation_");
 
+	private final JCheckBox isEnchantable = new JCheckBox();
+	private final DataListComboBox enchantmentSlot = new DataListComboBox(mcreator,
+			ElementUtil.loadAllEquipmentSlots(mcreator.getWorkspace()));
+	private final JSpinner enchantmentValue = ComponentFromAnnotation.spinner(BEItem.class, "enchantmentValue");
+	private final JCheckBox diggerUseEfficiency = L10N.checkbox("elementgui.common.enable");
+	private final JDiggerList diggerEntries = new JDiggerList(mcreator, this);
+
 	private final ValidationGroup page1group = new ValidationGroup();
 
 	private final ModElementListField localScripts = new ModElementListField(mcreator, ModElementType.BESCRIPT,
@@ -106,12 +114,13 @@ public class BEItemGUI extends ModElementGUI<BEItem> {
 		foodPanel.setOpaque(false);
 		JPanel advancedPanel = new JPanel(new BorderLayout(10, 10));
 		advancedPanel.setOpaque(false);
+		JPanel toolPanel = new JPanel(new BorderLayout(10, 10));
+		toolPanel.setOpaque(false);
 		JPanel scriptsPanel = new JPanel(new BorderLayout(10, 10));
 		scriptsPanel.setOpaque(false);
 
-		texture = new TextureSelectionButton(new TypedTextureSelectorDialog(mcreator, TextureType.ITEM)).requireValue(
+		texture = new TextureSelectionButton(mcreator, TextureType.ITEM).requireValue(
 				"elementgui.item.error_item_needs_texture");
-		texture.setOpaque(false);
 
 		JPanel basicProperties = new JPanel(new GridLayout(8, 2, 30, 2));
 		basicProperties.setOpaque(false);
@@ -127,19 +136,16 @@ public class BEItemGUI extends ModElementGUI<BEItem> {
 
 		basicProperties.add(HelpUtils.wrapWithHelpButton(this.withEntry("beitem/has_glint"),
 				L10N.label("elementgui.beitem.has_glint")));
-		hasGlint.setOpaque(false);
 		basicProperties.add(hasGlint);
 
 		basicProperties.add(HelpUtils.wrapWithHelpButton(this.withEntry("beitem/hand_equipped"),
 				L10N.label("elementgui.beitem.hand_equipped")));
-		handEquipped.setOpaque(false);
 		basicProperties.add(handEquipped);
 
 		basicProperties.add(HelpUtils.wrapWithHelpButton(this.withEntry("beitem/creative_tab"),
 				L10N.label("elementgui.beitem.creative_tab")));
 		basicProperties.add(PanelUtils.westAndCenterElement(enableCreativeTab, creativeTab, 5, 5));
 		enableCreativeTab.addActionListener(_ -> updateCreativeTab());
-		enableCreativeTab.setOpaque(false);
 
 		basicProperties.add(HelpUtils.wrapWithHelpButton(this.withEntry("item/stack_size"),
 				L10N.label("elementgui.common.max_stack_size")));
@@ -149,7 +155,6 @@ public class BEItemGUI extends ModElementGUI<BEItem> {
 				L10N.label("elementgui.item.damage_vs_entity")));
 		basicProperties.add(PanelUtils.westAndCenterElement(enableMeleeDamage, damageVsEntity, 5, 5));
 		enableMeleeDamage.addActionListener(_ -> updateMeleeDamage());
-		enableMeleeDamage.setOpaque(false);
 
 		basicProperties.add(HelpUtils.wrapWithHelpButton(this.withEntry("item/number_of_uses"),
 				L10N.label("elementgui.item.number_of_uses")));
@@ -159,6 +164,9 @@ public class BEItemGUI extends ModElementGUI<BEItem> {
 				PanelUtils.totalCenterInPanel(
 						ComponentUtils.squareAndBorder(texture, L10N.t("elementgui.item.texture"))), basicProperties,
 				35, 35)));
+
+		page1group.addValidationElement(name);
+		page1group.addValidationElement(texture);
 
 		JPanel foodProperties = new JPanel(new GridLayout(6, 2, 65, 2));
 		foodProperties.setOpaque(false);
@@ -174,23 +182,19 @@ public class BEItemGUI extends ModElementGUI<BEItem> {
 				movementModifier.setValue(0.35);
 			}
 		});
-		isFood.setOpaque(false);
 
 		foodProperties.add(HelpUtils.wrapWithHelpButton(this.withEntry("item/nutritional_value"),
 				L10N.label("elementgui.item.nutritional_value")));
 		foodProperties.add(foodNutritionalValue);
 		foodNutritionalValue.setPreferredSize(new Dimension(-1, -1));
-		foodNutritionalValue.setOpaque(false);
 
 		foodProperties.add(HelpUtils.wrapWithHelpButton(this.withEntry("item/saturation"),
 				L10N.label("elementgui.item.saturation")));
 		foodProperties.add(foodSaturation);
-		foodSaturation.setOpaque(false);
 
 		foodProperties.add(HelpUtils.wrapWithHelpButton(this.withEntry("item/always_edible"),
 				L10N.label("elementgui.item.is_edible")));
 		foodProperties.add(foodCanAlwaysEat);
-		foodCanAlwaysEat.setOpaque(false);
 
 		foodProperties.add(HelpUtils.wrapWithHelpButton(this.withEntry("item/result_item"),
 				L10N.label("elementgui.item.eating_result")));
@@ -215,12 +219,10 @@ public class BEItemGUI extends ModElementGUI<BEItem> {
 
 		advancedProperties.add(HelpUtils.wrapWithHelpButton(this.withEntry("beitem/is_hidden_commands"),
 				L10N.label("elementgui.beitem.is_hidden_commands")));
-		isHiddenInCommands.setOpaque(false);
 		advancedProperties.add(isHiddenInCommands);
 
 		advancedProperties.add(HelpUtils.wrapWithHelpButton(this.withEntry("beitem/allow_off_hand"),
 				L10N.label("elementgui.beitem.allow_off_hand")));
-		allowOffHand.setOpaque(false);
 		advancedProperties.add(allowOffHand);
 
 		advancedProperties.add(HelpUtils.wrapWithHelpButton(this.withEntry("beitem/fuel_duration"),
@@ -229,12 +231,10 @@ public class BEItemGUI extends ModElementGUI<BEItem> {
 
 		advancedProperties.add(HelpUtils.wrapWithHelpButton(this.withEntry("beitem/should_despawn"),
 				L10N.label("elementgui.beitem.should_despawn")));
-		shouldDespawn.setOpaque(false);
 		advancedProperties.add(shouldDespawn);
 
 		advancedProperties.add(HelpUtils.wrapWithHelpButton(this.withEntry("beitem/stacked_by_data"),
 				L10N.label("elementgui.beitem.stacked_by_data")));
-		stackedByData.setOpaque(false);
 		advancedProperties.add(stackedByData);
 
 		JPanel blockPlacerProps = new JPanel(new GridLayout(2, 2, 65, 2));
@@ -242,13 +242,11 @@ public class BEItemGUI extends ModElementGUI<BEItem> {
 
 		blockPlacerProps.add(HelpUtils.wrapWithHelpButton(this.withEntry("beitem/block_to_place"),
 				L10N.label("elementgui.beitem.block_to_place")));
-		blockToPlace.setOpaque(false);
 		blockPlacerProps.add(PanelUtils.centerInPanel(blockToPlace));
 		blockToPlace.addBlockSelectedListener(_ -> updateBlockUsableOnList());
 
 		blockPlacerProps.add(HelpUtils.wrapWithHelpButton(this.withEntry("beitem/block_placeable_on"),
 				L10N.label("elementgui.beitem.placeable_on")));
-		blockPlaceableOn.setOpaque(false);
 		blockPlacerProps.add(blockPlaceableOn);
 
 		ComponentUtils.makeSection(blockPlacerProps, L10N.t("elementgui.beitem.block_placer_properties"));
@@ -258,17 +256,14 @@ public class BEItemGUI extends ModElementGUI<BEItem> {
 
 		entityPlacerProps.add(HelpUtils.wrapWithHelpButton(this.withEntry("beitem/entity_to_place"),
 				L10N.label("elementgui.beitem.entity_to_place")));
-		entityToPlace.setOpaque(false);
 		entityPlacerProps.add(entityToPlace);
 
 		entityPlacerProps.add(HelpUtils.wrapWithHelpButton(this.withEntry("beitem/entity_placeable_on"),
 				L10N.label("elementgui.beitem.entity_placeable_on")));
-		entityPlaceableOn.setOpaque(false);
 		entityPlacerProps.add(entityPlaceableOn);
 
 		entityPlacerProps.add(HelpUtils.wrapWithHelpButton(this.withEntry("beitem/entity_dispensable_on"),
 				L10N.label("elementgui.beitem.entity_dispensable_on")));
-		entityDispensableOn.setOpaque(false);
 		entityPlacerProps.add(entityDispensableOn);
 
 		ComponentUtils.makeSection(entityPlacerProps, L10N.t("elementgui.beitem.entity_placer_properties"));
@@ -276,8 +271,29 @@ public class BEItemGUI extends ModElementGUI<BEItem> {
 		advancedPanel.add("Center", PanelUtils.totalCenterInPanel(
 				PanelUtils.column(advancedProperties, blockPlacerProps, entityPlacerProps)));
 
-		page1group.addValidationElement(name);
-		page1group.addValidationElement(texture);
+		JPanel toolProperties = new JPanel(new GridLayout(3, 2, 65, 2));
+		toolProperties.setOpaque(false);
+
+		toolProperties.add(HelpUtils.wrapWithHelpButton(this.withEntry("beitem/enchantment_slot"),
+				L10N.label("elementgui.beitem.enchantment_slot")));
+		isEnchantable.addActionListener(_ -> updateEnchantableParams());
+		toolProperties.add(PanelUtils.westAndCenterElement(isEnchantable, enchantmentSlot, 5, 5));
+
+		toolProperties.add(HelpUtils.wrapWithHelpButton(this.withEntry("item/enchantability"),
+				L10N.label("elementgui.common.enchantability")));
+		toolProperties.add(enchantmentValue);
+
+		toolProperties.add(HelpUtils.wrapWithHelpButton(this.withEntry("beitem/tool_use_efficiency"),
+				L10N.label("elementgui.beitem.tool_use_efficiency")));
+		toolProperties.add(diggerUseEfficiency);
+
+		JComponent diggerEntriesList = PanelUtils.northAndCenterElement(
+				HelpUtils.wrapWithHelpButton(this.withEntry("beitem/digger_entries"),
+						L10N.label("elementgui.beitem.digger_entries")), diggerEntries);
+		diggerEntriesList.setBorder(BorderFactory.createEmptyBorder(10, 10, 10, 10));
+
+		toolPanel.add("Center",
+				PanelUtils.northAndCenterElement(PanelUtils.join(FlowLayout.LEFT, toolProperties), diggerEntriesList));
 
 		scriptsPanel.add("Center", PanelUtils.totalCenterInPanel(PanelUtils.northAndCenterElement(
 				HelpUtils.wrapWithHelpButton(this.withEntry("beitem/scripts"), L10N.label("elementgui.beitem.scripts")),
@@ -288,6 +304,8 @@ public class BEItemGUI extends ModElementGUI<BEItem> {
 		addPage(L10N.t("elementgui.common.page_properties"), propertiesPanel).validate(page1group);
 		addPage(L10N.t("elementgui.item.food_properties"), foodPanel);
 		addPage(L10N.t("elementgui.common.page_advanced_properties"), advancedPanel);
+		addPage(L10N.t("elementgui.beitem.page_tool_properties"), toolPanel).lazyValidate(
+				diggerEntries::getValidationResult);
 		addPage(L10N.t("elementgui.common.page_scripts"), scriptsPanel);
 
 		if (!isEditingMode()) {
@@ -297,12 +315,14 @@ public class BEItemGUI extends ModElementGUI<BEItem> {
 			enableCreativeTab.setSelected(true);
 			creativeTab.setSelectedItem("MATERIALS");
 			maxDurability.addChangeListener(_ -> stackedByData.setSelected(((int) maxDurability.getValue()) > 0));
+			enchantmentSlot.setSelectedItem("none");
 		}
 
 		updateCreativeTab();
 		updateMeleeDamage();
 		updateFoodPanel();
 		updateBlockUsableOnList();
+		updateEnchantableParams();
 	}
 
 	@Override public void reloadDataLists() {
@@ -345,6 +365,11 @@ public class BEItemGUI extends ModElementGUI<BEItem> {
 		entityDispensableOn.setEnabled(enableEntityPlacer);
 	}
 
+	private void updateEnchantableParams() {
+		enchantmentSlot.setEnabled(isEnchantable.isSelected());
+		enchantmentValue.setEnabled(isEnchantable.isSelected());
+	}
+
 	@Override protected void openInEditingMode(BEItem item) {
 		texture.setTexture(item.texture);
 		name.setText(item.name);
@@ -375,6 +400,11 @@ public class BEItemGUI extends ModElementGUI<BEItem> {
 		entityToPlace.setEntry(item.entityToPlace);
 		entityDispensableOn.setListElements(item.entityDispensableOn);
 		entityPlaceableOn.setListElements(item.entityPlaceableOn);
+		isEnchantable.setSelected(item.isEnchantable);
+		enchantmentSlot.setSelectedItem(item.enchantmentSlot);
+		enchantmentValue.setValue(item.enchantmentValue);
+		diggerUseEfficiency.setSelected(item.diggerUseEfficiency);
+		diggerEntries.setEntries(item.diggerEntries);
 
 		localScripts.setListElements(item.localScripts.stream().map(NonMappableElement::new).toList());
 
@@ -382,6 +412,7 @@ public class BEItemGUI extends ModElementGUI<BEItem> {
 		updateMeleeDamage();
 		updateCreativeTab();
 		updateBlockUsableOnList();
+		updateEnchantableParams();
 	}
 
 	@Override public BEItem getElementFromGUI() {
@@ -415,6 +446,11 @@ public class BEItemGUI extends ModElementGUI<BEItem> {
 		item.entityToPlace = entityToPlace.getEntry();
 		item.entityDispensableOn = entityDispensableOn.getListElements();
 		item.entityPlaceableOn = entityPlaceableOn.getListElements();
+		item.isEnchantable = isEnchantable.isSelected();
+		item.enchantmentSlot = new BEEquipmentSlotEntry(mcreator.getWorkspace(), enchantmentSlot.getSelectedItem());
+		item.enchantmentValue = (int) enchantmentValue.getValue();
+		item.diggerUseEfficiency = diggerUseEfficiency.isSelected();
+		item.diggerEntries = diggerEntries.getEntries();
 
 		item.localScripts = localScripts.getListElements().stream().map(NonMappableElement::getUnmappedValue)
 				.collect(Collectors.toList());

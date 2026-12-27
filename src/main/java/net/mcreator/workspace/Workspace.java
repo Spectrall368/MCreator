@@ -19,6 +19,7 @@
 package net.mcreator.workspace;
 
 import com.google.common.annotations.VisibleForTesting;
+import com.google.gson.*;
 import net.mcreator.Launcher;
 import net.mcreator.element.ModElementType;
 import net.mcreator.generator.*;
@@ -34,6 +35,7 @@ import net.mcreator.workspace.elements.*;
 import net.mcreator.workspace.localhistory.HistoryManager;
 import net.mcreator.workspace.misc.CreativeTabsOrder;
 import net.mcreator.workspace.misc.WorkspaceInfo;
+import net.mcreator.workspace.resources.ModelManager;
 import net.mcreator.workspace.settings.WorkspaceSettings;
 import net.mcreator.workspace.settings.user.WorkspaceUserSettings;
 import net.mcreator.workspace.settings.user.WorkspaceUserSettingsManager;
@@ -47,8 +49,10 @@ import java.awt.*;
 import java.io.Closeable;
 import java.io.File;
 import java.io.FileNotFoundException;
+import java.lang.reflect.Type;
 import java.util.*;
 import java.util.List;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Collectors;
 
@@ -212,8 +216,6 @@ public class Workspace implements Closeable, IGeneratorProvider {
 		if (!mod_elements.contains(element)) { // only add this mod element if it is not already added
 			element.reinit(this); // if it is new element, it now probably has icons so we reinit modicons
 			mod_elements.add(element);
-
-			historyManager.checkpoint("mod_element_added", element.getType().getReadableName(), element.getName());
 			markDirty();
 		} else {
 			LOG.warn("Trying to add existing mod element: {} of type {}", element.getName(), element.getTypeString());
@@ -331,13 +333,27 @@ public class Workspace implements Closeable, IGeneratorProvider {
 		return fileManager.getModElementManager();
 	}
 
-	@Override public void close() {
-		LOG.info("Closing workspace");
+	public ModelManager getModelManager() {
+		return fileManager.getModelManager();
+	}
 
-		generator.close();
-		fileManager.close();
-		userSettingsManager.close();
-		historyManager.close();
+	private transient volatile boolean isClosing = false;
+
+	@Override public void close() {
+		if (!isClosing) {
+			isClosing = true;
+
+			LOG.info("Closing workspace");
+
+			generator.close();
+			fileManager.close();
+			userSettingsManager.close();
+			historyManager.close();
+		}
+	}
+
+	public boolean isClosing() {
+		return isClosing;
 	}
 
 	@Override public boolean equals(Object o) {
@@ -415,6 +431,9 @@ public class Workspace implements Closeable, IGeneratorProvider {
 
 		this.generator.close();
 		this.generator = new Generator(this); // reload generator
+
+		// mod element caches can depend on the generator, so we invalidate them
+		this.getModElements().forEach(ModElement::invalidateCache);
 	}
 
 	public void bindToNewWorkspaceFile(File newWorkspaceFile) {
@@ -638,6 +657,7 @@ public class Workspace implements Closeable, IGeneratorProvider {
 
 		// Reload structures and caches
 		this.getModElementManager().invalidateCache();
+		this.getModelManager().invalidateCache();
 		this.reloadModElements();
 		this.reloadFolderStructure();
 
@@ -659,6 +679,37 @@ public class Workspace implements Closeable, IGeneratorProvider {
 		this.mcreatorVersion = other.mcreatorVersion;
 		this.workspaceSettings = other.workspaceSettings;
 		this.workspaceSettings.setWorkspace(this);
+	}
+
+	/**
+	 * Deserializer for Workspace objects that determines the generator flavor of the workspace being
+	 * deserialized from the workspace JSON itself and delegates the actual deserialization to a Gson instance
+	 * aware of this generator flavor. This way adapters of objects used by the workspace can behave
+	 * based on the generator flavor of the workspace they belong to.
+	 */
+	public static class WorkspaceDeserializer implements JsonDeserializer<Workspace> {
+
+		private static final Map<GeneratorConfiguration, Gson> GSON_CACHE = new ConcurrentHashMap<>();
+
+		private static final Gson GENERIC_GSON = WorkspaceFileManager.createGsonBuilder(null).create();
+
+		@Override public Workspace deserialize(JsonElement json, Type typeOfT, JsonDeserializationContext context)
+				throws JsonParseException {
+			GeneratorConfiguration generatorConfiguration = null;
+			if (json.isJsonObject() && json.getAsJsonObject().get("workspaceSettings") instanceof JsonObject settings
+					&& settings.get("currentGenerator") instanceof JsonPrimitive generatorName) {
+				generatorConfiguration = Generator.GENERATOR_CACHE.get(
+						WorkspaceSettings.normalizeGeneratorName(generatorName.getAsString()));
+			}
+
+			Gson gson = generatorConfiguration == null ?
+					GENERIC_GSON :
+					GSON_CACHE.computeIfAbsent(generatorConfiguration,
+							configuration -> WorkspaceFileManager.createGsonBuilder(configuration.getGeneratorFlavor())
+									.create());
+			return gson.fromJson(json, Workspace.class);
+		}
+
 	}
 
 }

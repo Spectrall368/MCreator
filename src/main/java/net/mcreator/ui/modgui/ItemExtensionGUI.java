@@ -69,7 +69,6 @@ public class ItemExtensionGUI extends ModElementGUI<ItemExtension> {
 
 	@Override protected void initGUI() {
 		//Fuel
-		enableFuel.setOpaque(false);
 		enableFuel.addActionListener(_ -> updateFuelElements());
 
 		fuelPower = new NumberProcedureSelector(null, mcreator,
@@ -104,7 +103,7 @@ public class ItemExtensionGUI extends ModElementGUI<ItemExtension> {
 		dispenseResultItemstack = new ProcedureSelector(this.withEntry("item_extension/dispense_result_itemstack"),
 				mcreator, L10N.t("elementgui.item_extension.dispense_result_itemstack"),
 				VariableTypeLoader.BuiltInTypes.ITEMSTACK, Dependency.fromString(
-				"x:number/y:number/z:number/world:world/itemstack:itemstack/direction:direction/success:boolean")).setDefaultName(
+				"x:number/y:number/z:number/world:world/itemstack:itemstack/direction:direction/success:logic")).setDefaultName(
 						L10N.t("elementgui.item_extension.dispense_result_itemstack.default")).makeInline()
 				.makeReturnValueOptional();
 
@@ -112,7 +111,6 @@ public class ItemExtensionGUI extends ModElementGUI<ItemExtension> {
 				HelpUtils.wrapWithHelpButton(this.withEntry("item_extension/has_dispense_behavior"),
 						L10N.label("elementgui.item_extension.has_dispense_behavior")), hasDispenseBehavior);
 
-		hasDispenseBehavior.setOpaque(false);
 		hasDispenseBehavior.setSelected(false);
 		hasDispenseBehavior.addActionListener(_ -> updateDispenseElements());
 

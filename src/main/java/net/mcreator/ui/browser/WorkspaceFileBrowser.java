@@ -104,6 +104,8 @@ public class WorkspaceFileBrowser extends JPanel {
 		}
 	};
 
+	private final Timer searchDebounceTimer = new Timer(200, _ -> updateSearch(true));
+
 	final MCreator mcreator;
 
 	/**
@@ -121,18 +123,20 @@ public class WorkspaceFileBrowser extends JPanel {
 		jtf1.setBackground(Theme.current().getBackgroundColor());
 		ComponentUtils.deriveFont(jtf1, 12);
 
+		searchDebounceTimer.setRepeats(false);
+
 		jtf1.getDocument().addDocumentListener(new DocumentListener() {
 
 			@Override public void insertUpdate(DocumentEvent e) {
-				updateSearch(true);
+				searchDebounceTimer.restart();
 			}
 
 			@Override public void removeUpdate(DocumentEvent e) {
-				updateSearch(true);
+				searchDebounceTimer.restart();
 			}
 
 			@Override public void changedUpdate(DocumentEvent e) {
-				updateSearch(true);
+				searchDebounceTimer.restart();
 			}
 		});
 
@@ -183,11 +187,17 @@ public class WorkspaceFileBrowser extends JPanel {
 
 		tree.addTreeExpansionListener(new TreeExpansionListener() {
 			@Override public void treeExpanded(TreeExpansionEvent treeExpansionEvent) {
-				mcreator.getWorkspaceUserSettings().projectBrowserState = SerializableTreeExpansionState.fromTree(tree);
+				saveExpansionState();
 			}
 
 			@Override public void treeCollapsed(TreeExpansionEvent treeExpansionEvent) {
-				mcreator.getWorkspaceUserSettings().projectBrowserState = SerializableTreeExpansionState.fromTree(tree);
+				saveExpansionState();
+			}
+
+			private void saveExpansionState() {
+				if (preSearchState == null)
+					mcreator.getWorkspaceUserSettings().projectBrowserState = SerializableTreeExpansionState.fromTree(
+							tree);
 			}
 		});
 	}
@@ -229,7 +239,9 @@ public class WorkspaceFileBrowser extends JPanel {
 
 		if (mcreator.getGeneratorStats().hasBaseCoverageAny("model_json", "model_java", "model_obj", "model_bedrock")) {
 			FilterTreeNode models = new FilterTreeNode(NODE_MODELS);
-			JFileTree.addNodes(models, mcreator.getFolderManager().getModelsDir(), true);
+			// texture mapping files are internal and are edited through the models workspace tab
+			JFileTree.addNodes(models, mcreator.getFolderManager().getModelsDir(), true,
+					file -> !file.getName().endsWith(".textures"));
 			node.add(models);
 		}
 
@@ -298,7 +310,7 @@ public class WorkspaceFileBrowser extends JPanel {
 		updateSearch(false);
 	}
 
-	private List<DefaultMutableTreeNode> preSearchState = null;
+	@Nullable private List<DefaultMutableTreeNode> preSearchState = null;
 
 	private synchronized void updateSearch(boolean clearFilter) {
 		if (jtf1.getText().trim().length() >= 3) {
@@ -432,7 +444,8 @@ public class WorkspaceFileBrowser extends JPanel {
 		FilterTreeNode extDeps = new FilterTreeNode(NODE_EXTERNAL_LIBRARIES);
 
 		if (mcreator.getGenerator().getProjectJarManager() != null) {
-			List<LibraryInfo> libraryInfos = mcreator.getGenerator().getProjectJarManager().getClassFileSources();
+			List<LibraryInfo> libraryInfos = mcreator.getGenerator().getProjectJarManager()
+					.getExternalClassFileSources();
 			for (LibraryInfo libraryInfo : libraryInfos) {
 				try {
 					File libraryFile = new File(libraryInfo.getLocationAsString());

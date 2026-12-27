@@ -29,6 +29,7 @@ import net.mcreator.ui.component.util.PanelUtils;
 import net.mcreator.ui.dialogs.MCreatorDialog;
 import net.mcreator.ui.init.L10N;
 import net.mcreator.ui.laf.themes.Theme;
+import net.mcreator.util.DesktopUtils;
 
 import javax.annotation.Nullable;
 import javax.swing.*;
@@ -38,7 +39,11 @@ import javax.swing.tree.DefaultTreeCellRenderer;
 import javax.swing.tree.DefaultTreeModel;
 import javax.swing.tree.TreePath;
 import java.awt.*;
+import java.awt.event.MouseAdapter;
+import java.awt.event.MouseEvent;
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 
 public class PreferencesDialog extends MCreatorDialog {
@@ -54,6 +59,7 @@ public class PreferencesDialog extends MCreatorDialog {
 	private final CardLayout preferencesLayout = new CardLayout();
 
 	private final Map<PreferencesEntry<?>, JComponent> entries = new HashMap<>();
+	private final List<Runnable> pageSavers = new ArrayList<>();
 
 	private final JButton apply = L10N.button("action.common.apply");
 
@@ -92,7 +98,7 @@ public class PreferencesDialog extends MCreatorDialog {
 		spne.setRightComponent(preferences);
 		spne.setLeftComponent(new JScrollPane(sections));
 		spne.setContinuousLayout(true);
-		spne.setDividerLocation(185);
+		spne.setDividerLocation(205);
 		add("Center", spne);
 
 		sections.setBackground(Theme.current().getBackgroundColor());
@@ -150,7 +156,7 @@ public class PreferencesDialog extends MCreatorDialog {
 		cancel.addActionListener(_ -> dispose());
 
 		pack();
-		setSize(Math.max(960, getBounds().width), 570);
+		setSize(Math.max(980, getBounds().width), 570);
 		setLocationRelativeTo(parent);
 		setVisible(true);
 	}
@@ -193,6 +199,25 @@ public class PreferencesDialog extends MCreatorDialog {
 	void addSection(String name) {
 		sectionsRoot.add(new DefaultMutableTreeNode(name));
 		sectionsModel.reload();
+	}
+
+	/**
+	 * <p>Adds a custom page to this dialog, shown when the section with the given name is selected. Pages added
+	 * this way store their own values, e.g. in {@link PreferencesEntry} instances of a hidden
+	 * {@link net.mcreator.preferences.PreferencesSection}, and call {@link #markChanged()} when the user changes
+	 * something.</p>
+	 *
+	 * <p>Java plugins can add pages from {@link PreferencesDialogEvent.SectionsLoaded}. The page can be opened
+	 * directly by passing its name as the selected tab to {@link #PreferencesDialog(Window, String)}.</p>
+	 *
+	 * @param name   Name of the section shown in the list of sections, also used to identify the page
+	 * @param page   Component shown when the section is selected
+	 * @param onSave Called when preferences are saved, before they are written to the preferences file
+	 */
+	public void addPage(String name, JComponent page, Runnable onSave) {
+		addSection(name);
+		preferences.add(page, name);
+		pageSavers.add(onSave);
 	}
 
 	void addTemplateSection(String name) {
@@ -255,6 +280,7 @@ public class PreferencesDialog extends MCreatorDialog {
 	}
 
 	private void savePreferences() {
+		pageSavers.forEach(Runnable::run);
 		PreferencesManager.getPreferencesRegistry().forEach((_, preferences) -> preferences.forEach(entry -> {
 			if (entries.containsKey(entry))
 				entry.setValueFromComponent(entries.get(entry));
@@ -269,6 +295,22 @@ public class PreferencesDialog extends MCreatorDialog {
 			description = "";
 
 		JComponent label = L10N.label("dialog.preferences.entry_description", name, description);
+
+		// optional link shown below the description
+		String linkURL = entry.getLinkURL();
+		if (linkURL != null) {
+			JLabel link = L10N.label("dialog.preferences.entry_link",
+					L10N.t("preferences." + entry.getSectionKey() + "." + entry.getID() + ".link"));
+			link.setForeground(Theme.current().getInterfaceAccentColor());
+			link.setCursor(new Cursor(Cursor.HAND_CURSOR));
+			link.addMouseListener(new MouseAdapter() {
+				@Override public void mouseClicked(MouseEvent e) {
+					DesktopUtils.browseSafe(linkURL);
+				}
+			});
+			label = PanelUtils.centerAndSouthElement(label, PanelUtils.join(FlowLayout.LEFT, 0, 0, link));
+		}
+
 		JComponent component = entry.getComponent(parent, _ -> markChanged());
 		if (component != null) {
 			JPanel wrap = new JPanel(new BorderLayout()) {

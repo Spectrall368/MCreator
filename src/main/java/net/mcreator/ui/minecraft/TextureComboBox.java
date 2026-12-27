@@ -30,6 +30,8 @@ import net.mcreator.ui.init.UIRES;
 import net.mcreator.ui.validation.IValidable;
 import net.mcreator.ui.validation.ValidationResult;
 import net.mcreator.ui.validation.Validator;
+import net.mcreator.ui.validation.validators.ConditionalValidator;
+import net.mcreator.ui.validation.validators.NonEmptyValidator;
 import net.mcreator.ui.workspace.resources.TextureType;
 import net.mcreator.util.FilenameUtilsPatched;
 import net.mcreator.util.ListUtils;
@@ -44,7 +46,7 @@ import java.awt.*;
 import java.util.Collections;
 import java.util.function.Supplier;
 
-public class TextureComboBox extends JPanel implements IValidable {
+public class TextureComboBox extends JPanel implements IValidable, ITextureContainer {
 
 	private final Texture prototype;
 
@@ -102,22 +104,13 @@ public class TextureComboBox extends JPanel implements IValidable {
 	}
 
 	public TextureComboBox requireValue(String errorTranslationKey) {
-		comboBox.setValidator(() -> {
-			if (comboBox.getSelectedItem() == null || comboBox.getSelectedItem().equals(empty))
-				return new ValidationResult(ValidationResult.Type.ERROR, L10N.t(errorTranslationKey));
-			return ValidationResult.PASSED;
-		});
+		comboBox.setValidator(new NonEmptyValidator(this, L10N.t(errorTranslationKey)));
 		return this;
 	}
 
 	public TextureComboBox requireValue(String errorTranslationKey, Supplier<Boolean> validationCondition) {
-		comboBox.setValidator(() -> {
-			if (!validationCondition.get())
-				return ValidationResult.PASSED;
-			if (comboBox.getSelectedItem() == null || comboBox.getSelectedItem().equals(empty))
-				return new ValidationResult(ValidationResult.Type.ERROR, L10N.t(errorTranslationKey));
-			return ValidationResult.PASSED;
-		});
+		comboBox.setValidator(new ConditionalValidator(validationCondition,
+				new NonEmptyValidator(this, L10N.t(errorTranslationKey))));
 		return this;
 	}
 
@@ -138,7 +131,7 @@ public class TextureComboBox extends JPanel implements IValidable {
 		}
 	}
 
-	public void setTexture(@Nullable TextureHolder textureHolder) {
+	@Override public void setTexture(@Nullable TextureHolder textureHolder) {
 		if (textureHolder != null) {
 			setTextureFromTextureName(textureHolder.getRawTextureName());
 		}
@@ -151,15 +144,15 @@ public class TextureComboBox extends JPanel implements IValidable {
 		return selected.getTextureName() + (addPNGExtension ? ".png" : "");
 	}
 
-	public TextureHolder getTextureHolder() {
+	@Override public TextureHolder getTextureHolder() {
 		return new TextureHolder(mcreator.getWorkspace(), getTextureName());
 	}
 
-	public boolean hasTexture() {
+	@Override public boolean hasTexture() {
 		return getTexture() != null && !getTexture().equals(empty);
 	}
 
-	public Texture getTexture() {
+	@Override public Texture getTexture() {
 		return comboBox.getSelectedItem();
 	}
 
@@ -179,8 +172,9 @@ public class TextureComboBox extends JPanel implements IValidable {
 		return comboBox;
 	}
 
-	public void setAddPNGExtension(boolean addPNGExtension) {
+	public TextureComboBox setAddPNGExtension(boolean addPNGExtension) {
 		this.addPNGExtension = addPNGExtension;
+		return this;
 	}
 
 	private class Renderer extends JLabel implements ListCellRenderer<Texture> {

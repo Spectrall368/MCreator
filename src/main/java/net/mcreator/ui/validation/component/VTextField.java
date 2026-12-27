@@ -22,10 +22,11 @@ import net.mcreator.ui.component.util.ThreadUtil;
 import net.mcreator.ui.init.L10N;
 import net.mcreator.ui.init.UIRES;
 import net.mcreator.ui.laf.themes.Theme;
+import net.mcreator.ui.validation.IOptionalValueContainer;
 import net.mcreator.ui.validation.IValidable;
 import net.mcreator.ui.validation.ValidationResult;
 import net.mcreator.ui.validation.Validator;
-import net.mcreator.ui.validation.validators.TextFieldValidator;
+import net.mcreator.ui.validation.validators.NonEmptyValidator;
 import net.mcreator.util.ColorUtils;
 import net.mcreator.util.image.IconUtils;
 
@@ -33,7 +34,7 @@ import javax.swing.*;
 import java.awt.*;
 import java.awt.event.*;
 
-public class VTextField extends JTextField implements IValidable {
+public class VTextField extends JTextField implements IValidable, IOptionalValueContainer {
 
 	private Validator validator = null;
 	private ValidationResult currentValidationResult = null;
@@ -79,10 +80,11 @@ public class VTextField extends JTextField implements IValidable {
 
 	}
 
-	private static final ImageIcon INFO_ICON = IconUtils.resize(UIRES.get("18px.info"), 13, 13);
-	private static final ImageIcon WARNING_ICON = IconUtils.resize(UIRES.get("18px.warning"), 13, 13);
-	private static final ImageIcon ERROR_ICON = IconUtils.resize(UIRES.get("18px.remove"), 13, 13);
-	private static final ImageIcon OK_ICON = IconUtils.resize(UIRES.get("18px.ok"), 13, 13);
+	@Override public boolean isEmpty() {
+		return this.getText().isBlank();
+	}
+
+	private static final ImageIcon INFO_ICON = IconUtils.resize(UIRES.get("18px.info"), 13);
 
 	@Override public void paintComponent(Graphics g) {
 		super.paintComponent(g);
@@ -111,12 +113,8 @@ public class VTextField extends JTextField implements IValidable {
 
 		if (currentValidationResult != null) {
 			g.setColor(currentValidationResult.type().getColor());
-			if (currentValidationResult.type() == ValidationResult.Type.WARNING) {
-				WARNING_ICON.paintIcon(this, g, getWidth() - 14, 14);
-			} else if (currentValidationResult.type() == ValidationResult.Type.ERROR) {
-				ERROR_ICON.paintIcon(this, g, getWidth() - 14, 14);
-			} else if (currentValidationResult.type() == ValidationResult.Type.PASSED && showPassed) {
-				OK_ICON.paintIcon(this, g, getWidth() - 14, 14);
+			if (currentValidationResult.type() != ValidationResult.Type.PASSED || showPassed) {
+				currentValidationResult.type().icon(13).paintIcon(this, g, getWidth() - 14, 14);
 			}
 
 			if (currentValidationResult.type() != ValidationResult.Type.PASSED) {
@@ -138,7 +136,7 @@ public class VTextField extends JTextField implements IValidable {
 	}
 
 	public VTextField requireValue(String errorMessageKey) {
-		this.setValidator(new TextFieldValidator(this, L10N.t(errorMessageKey)));
+		this.setValidator(new NonEmptyValidator(this, L10N.t(errorMessageKey)));
 		return this;
 	}
 

@@ -24,7 +24,10 @@ import net.mcreator.blockly.data.Dependency;
 import net.mcreator.blockly.data.ExternalTrigger;
 import net.mcreator.element.types.Procedure;
 import net.mcreator.generator.mapping.NameMapper;
-import net.mcreator.minecraft.*;
+import net.mcreator.minecraft.DataListEntry;
+import net.mcreator.minecraft.DataListLoader;
+import net.mcreator.minecraft.ElementUtil;
+import net.mcreator.minecraft.MCItem;
 import net.mcreator.ui.MCreator;
 import net.mcreator.ui.component.JColor;
 import net.mcreator.ui.dialogs.AIConditionEditor;
@@ -32,30 +35,25 @@ import net.mcreator.ui.dialogs.DataListSelectorDialog;
 import net.mcreator.ui.dialogs.MCItemSelectorDialog;
 import net.mcreator.ui.dialogs.StringSelectorDialog;
 import net.mcreator.ui.init.L10N;
-import net.mcreator.util.image.ImageUtils;
 import net.mcreator.workspace.Workspace;
 import net.mcreator.workspace.elements.ModElement;
 import net.mcreator.workspace.elements.VariableTypeLoader;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.Strings;
-import org.apache.logging.log4j.LogManager;
-import org.apache.logging.log4j.Logger;
 
 import javax.annotation.Nonnull;
 import javax.annotation.Nullable;
-import javax.imageio.ImageIO;
 import javax.swing.*;
 import java.awt.*;
-import java.io.ByteArrayOutputStream;
-import java.util.*;
+import java.util.Collection;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 import java.util.function.Function;
 
 public final class BlocklyJavascriptBridge {
-
-	private static final Logger LOG = LogManager.getLogger("Blockly JS Bridge");
 
 	private final Runnable blocklyEvent;
 	private final MCreator mcreator;
@@ -75,25 +73,6 @@ public final class BlocklyJavascriptBridge {
 		return bet == null ? null : bet.startBlockName();
 	}
 
-	@SuppressWarnings("unused") public String getMCItemURI(String name) {
-		ImageIcon base = new ImageIcon(ImageUtils.resize(MinecraftImageGenerator.generateItemSlot(), 36, 36));
-		ImageIcon image;
-		if (name != null && !name.isEmpty() && !name.equals("null"))
-			image = ImageUtils.drawOver(base, MCItem.getBlockIconBasedOnName(mcreator.getWorkspace(), name), 2, 2, 32,
-					32);
-		else
-			image = base;
-
-		try {
-			ByteArrayOutputStream os = new ByteArrayOutputStream();
-			ImageIO.write(ImageUtils.toBufferedImage(image.getImage()), "PNG", os);
-			return "data:image/png;base64," + Base64.getMimeEncoder().encodeToString(os.toByteArray());
-		} catch (Exception ioe) {
-			LOG.error(ioe.getMessage(), ioe);
-			return "";
-		}
-	}
-
 	@SuppressWarnings("unused") public void openColorSelector(String color, Consumer<String> callback) {
 		SwingUtilities.invokeLater(() -> {
 			Color newColor = JColor.openDialog(mcreator,
@@ -105,10 +84,12 @@ public final class BlocklyJavascriptBridge {
 		});
 	}
 
-	@SuppressWarnings("unused") public void openMCItemSelector(String type, Consumer<String> callback) {
+	@SuppressWarnings("unused")
+	public void openMCItemSelector(String type, String currentValue, Consumer<String> callback) {
 		SwingUtilities.invokeLater(() -> {
 			MCItem selected = MCItemSelectorDialog.openSelectorDialog(mcreator,
-					"allblocks".equals(type) ? ElementUtil::loadBlocks : ElementUtil::loadBlocksAndItems);
+					"allblocks".equals(type) ? ElementUtil::loadBlocks : ElementUtil::loadBlocksAndItems,
+					currentValue == null ? null : new MCItem(new DataListEntry.Dummy(currentValue)));
 			callback.accept(selected == null ? null : selected.getName());
 		});
 	}
@@ -124,13 +105,14 @@ public final class BlocklyJavascriptBridge {
 	 * Opens a data list selector window for the searchable Blockly selectors
 	 *
 	 * @param entryProvider The function that provides the entries from a given workspace
+	 * @param selectedEntry Current value of this field, which will already be selected when the dialog is opened
 	 * @param type          The type of the data list, used for the selector title and message
 	 * @return A {"value", "readable name"} pair, or the default entry if no entry was selected
 	 */
 	private String[] openDataListEntrySelector(Function<Workspace, Collection<DataListEntry>> entryProvider,
-			String type) {
+			String selectedEntry, String type) {
 		String[] retval = new String[] { "", L10N.t("blockly.extension.data_list_selector.no_entry") };
-		DataListEntry selected = DataListSelectorDialog.openSelectorDialog(mcreator, entryProvider,
+		DataListEntry selected = DataListSelectorDialog.openSelectorDialog(mcreator, entryProvider, selectedEntry,
 				L10N.t("dialog.selector.title"), L10N.t("dialog.selector." + type + ".message"));
 		if (selected != null) {
 			retval[0] = selected.getName();
@@ -143,12 +125,14 @@ public final class BlocklyJavascriptBridge {
 	 * Opens a string selector window for the searchable Blockly selectors
 	 *
 	 * @param entryProvider The function that provides the strings from a given workspace
+	 * @param selectedEntry Current value of this field, which will already be selected when the dialog is opened
 	 * @param type          The type of the data list, used for the selector title and message
 	 * @return A {"value", "value"} pair (strings don't have readable names!), or the default entry if no string was selected
 	 */
-	private String[] openStringEntrySelector(Function<Workspace, String[]> entryProvider, String type) {
+	private String[] openStringEntrySelector(Function<Workspace, String[]> entryProvider, String selectedEntry,
+			String type) {
 		String[] retval = new String[] { "", L10N.t("blockly.extension.data_list_selector.no_entry") };
-		String selected = StringSelectorDialog.openSelectorDialog(mcreator, entryProvider,
+		String selected = StringSelectorDialog.openSelectorDialog(mcreator, entryProvider, selectedEntry,
 				L10N.t("dialog.selector.title"), L10N.t("dialog.selector." + type + ".message"));
 		if (selected != null) {
 			retval[0] = selected;
@@ -178,17 +162,18 @@ public final class BlocklyJavascriptBridge {
 	 * @param type                 The type of selector to open
 	 * @param typeFilter           If present, only entries whose type matches this parameter are loaded
 	 * @param customEntryProviders If present, the types of the mod elements that provide custom entries
-	 * @param callback             The Javascript object that passes the {"value", "readable name"} pair to the Blockly editor
+	 * @param currentValue         If present, the currently selected item in the entry selector
+	 * @param callback             The JavaScript object that passes the {"value", "readable name"} pair to the Blockly editor
 	 */
 	@SuppressWarnings("unused") public void openEntrySelector(@Nonnull String type, @Nullable String typeFilter,
-			@Nullable String customEntryProviders, Consumer<String[]> callback) {
+			@Nullable String customEntryProviders, @Nullable String currentValue, Consumer<String[]> callback) {
 		SwingUtilities.invokeLater(() -> {
 			String[] retval;
 			if ("global_triggers".equals(type)) {
 				String[] selectedEntry = openDataListEntrySelector(w -> ext_triggers.entrySet().stream()
 						.map(entry -> (DataListEntry) new DataListEntry.Dummy(entry.getKey()) {{
 							setReadableName(entry.getValue());
-						}}).toList(), "global_trigger");
+						}}).toList(), currentValue, "global_trigger");
 
 				// Legacy: for global triggers, "no_ext_trigger" is used to indicate no selected value, whereas normally it is ""
 				if (selectedEntry[0].isEmpty()) {
@@ -198,16 +183,18 @@ public final class BlocklyJavascriptBridge {
 			} else if (type.startsWith("procedure_retval_")) {
 				var variableType = VariableTypeLoader.INSTANCE.fromName(
 						Strings.CS.removeStart(type, "procedure_retval_"));
-				retval = openStringEntrySelector(w -> ElementUtil.getProceduresOfType(w, variableType), "procedure");
+				retval = openStringEntrySelector(w -> ElementUtil.getProceduresOfType(w, variableType), currentValue,
+						"procedure");
 			} else {
 				String[] arrayList = BlocklyElementUtil.getStringArrayForEntrySelector(mcreator.getWorkspace(), type,
 						customEntryProviders);
 				if (arrayList != null) {
-					retval = openStringEntrySelector(w -> arrayList, getEntrySelectorDialogLangKeyType(type));
+					retval = openStringEntrySelector(w -> arrayList, currentValue,
+							getEntrySelectorDialogLangKeyType(type));
 				} else {
 					retval = openDataListEntrySelector(
 							w -> BlocklyElementUtil.getDataListEntriesForEntrySelector(w, type, typeFilter,
-									customEntryProviders), getEntrySelectorDialogLangKeyType(type));
+									customEntryProviders), currentValue, getEntrySelectorDialogLangKeyType(type));
 				}
 			}
 			callback.accept(retval);
@@ -230,10 +217,6 @@ public final class BlocklyJavascriptBridge {
 				new Dependency.BlocklyDependency[0];
 	}
 
-	@SuppressWarnings("unused") public String t(String key) {
-		return L10N.t(key);
-	}
-
 	@SuppressWarnings("unused") public String[] getListOf(String type) {
 		Workspace workspace = mcreator.getWorkspace();
 
@@ -250,6 +233,10 @@ public final class BlocklyJavascriptBridge {
 
 	@SuppressWarnings("unused") public boolean isPlayerVariable(String field) {
 		return BlocklyVariables.isPlayerVariableForWorkspace(mcreator.getWorkspace(), field);
+	}
+
+	@SuppressWarnings("unused") public boolean globalVariableExists(String field) {
+		return BlocklyVariables.isGlobalVariableForWorkspace(mcreator.getWorkspace(), field);
 	}
 
 	/**
